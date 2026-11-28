@@ -346,8 +346,8 @@ else
     fi
     stage "python virtual environment"
 
-    # Report what is actually usable. The binary is checked against the
-    # backend's defaults; the ALSA and video output names are printed for
+    # Report what is actually usable. The binary is checked against VLC's
+    # defaults; the ALSA and video output names are printed for
     # reference, because whether a card exists depends on the board and what
     # is plugged into it.
     echo ""

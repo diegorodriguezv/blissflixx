@@ -1,8 +1,8 @@
 """
-VLC backend.
+VLC, the player.
 
-VLC is the player. Hardware H.264 decode, HDMI audio and subtitles all work
-without the expensive compositing paths other players needed.
+Hardware H.264 decode, HDMI audio and subtitles all work without the expensive
+compositing paths the old player needed.
 
 Two things about it are worth knowing:
 
@@ -35,17 +35,14 @@ from queue import Empty, Queue
 import cherrypy
 import requests
 
-from .backend import (
-    CAP_AUDIO_TRACK,
-    CAP_PAUSE,
-    CAP_SEEK,
-    CAP_STOP,
-    CAP_SUBTITLE_DELAY,
-    CAP_SUBTITLES,
-    CAP_VOLUME,
-    PlayerBackend,
+from ..settings import load
+from .processpipe import (
+    _TERMINATE_GRACE,
+    TMP_DIR,
+    ExternalProcess,
+    ProcessException,
+    _start_thread,
 )
-from .processpipe import _TERMINATE_GRACE, TMP_DIR, ProcessException, _start_thread
 from .buffer import drop_buffer_cache, drop_file_cache
 
 VLC_BIN = "cvlc"
@@ -598,7 +595,7 @@ _ERROR_MARKERS = (
 )
 
 
-class VlcProcess(PlayerBackend):
+class VlcProcess(ExternalProcess):
     """
     Renders via cvlc.
 
@@ -606,17 +603,35 @@ class VlcProcess(PlayerBackend):
     directly -- no process of ours has to sit in front of the stream.
     """
 
-    capabilities = frozenset(
-        {
-            CAP_AUDIO_TRACK,
-            CAP_PAUSE,
-            CAP_STOP,
-            CAP_SEEK,
-            CAP_VOLUME,
-            CAP_SUBTITLES,
-            CAP_SUBTITLE_DELAY,
-        }
-    )
+    #: Where this stage's configuration lives, under data/settings.
+    SETTINGS_NAME = "player-vlc"
+
+    @classmethod
+    def from_settings(cls):
+        """A VLC stage with data/settings/player-vlc merged over the defaults."""
+        return cls(dict(cls.defaults, **load(cls.SETTINGS_NAME)))
+
+    def _merge(self, config):
+        """Overlay a settings dict on the defaults, logging unknown keys."""
+        if not config:
+            return dict(self.defaults)
+        known = set(self.defaults)
+        unknown = sorted(set(config) - known)
+        if unknown:
+            cherrypy.log(
+                "Unknown " + self.__class__.__name__ + " setting(s) ignored: "
+                ", ".join(unknown)
+            )
+        merged = dict(self.defaults)
+        merged.update({k: v for k, v in config.items() if k in known})
+        return merged
+
+    def opt(self, key):
+        """Read a configured value. The key must be in defaults."""
+        return self.config[key]
+
+    def _get_cmd(self, args):
+        return self.build_command(args)
 
     # The defaults are the invocation measured working on the Pi: DRM/KMS video
     # output through the vc4 driver, ALSA audio pinned to the HDMI card, and no
@@ -816,7 +831,8 @@ class VlcProcess(PlayerBackend):
     }
 
     def __init__(self, config=None):
-        super().__init__(config=config)
+        super().__init__()
+        self.config = self._merge(config)
         self.shell = False
         # Commands are typed into VLC's own stdin and its replies come back on
         # the same stdout it logs to, so it needs a pipe on stdin rather than

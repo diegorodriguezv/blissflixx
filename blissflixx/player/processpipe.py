@@ -410,8 +410,8 @@ class ProcessPipe:
         What is being played is known here and nowhere else -- ProcessPipe is
         constructed with it -- and the player stage would like it, to say what
         started once the film is up. Adding it to the args dict rather than
-        setting it on the backend keeps build_command() pure, which is what lets
-        it be tested without the player installed, and keeps the backend
+        setting it on the player stage keeps build_command() pure, which is what
+        lets it be tested without VLC installed, and keeps that stage
         reusable between plays rather than carrying one film into the next.
         """
         if not args or "title" in args:
@@ -695,7 +695,7 @@ class ExternalProcess(Process):
         # timeout, and reported "vlc cli interface did not come up" with the
         # banner quoted in the failure message. Which stage it bites depends
         # entirely on how the output happens to be chunked, so it was a latent
-        # bug in _readline for every backend, not something about VLC.
+        # bug in _readline, not something about VLC.
         #
         # Now a single copier owns stdout for the whole run. _ready() consumes
         # lines off a queue it fills, and _wait() joins that same copier instead

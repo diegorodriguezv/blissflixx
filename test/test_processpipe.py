@@ -29,7 +29,6 @@ import unittest.mock as m
 import pytest
 
 import blissflixx.player.processpipe as pp
-from blissflixx.player.backends import BACKENDS, backend_class
 from blissflixx.player.ltproc import LibtorrentProcess
 from blissflixx.player.processpipe import (
     MSG_PLAYER_PIPE_STOPPED,

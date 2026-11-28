@@ -424,12 +424,11 @@ the port and input device name checked, and it does nothing without CEC.
 
 # Player
 
-BlissFlixx plays through VLC — backend name `vlc`, binary `cvlc` — the only
-player.
+BlissFlixx plays through VLC (`cvlc`).
 
 | Player | Control | Subtitles | Audio tracks |
 |---|---|---|---|
-| cvlc | cli interface | yes | no |
+| cvlc | cli interface | yes | yes |
 
 VLC sends audio to HDMI and burns in subtitles. It decodes H.264 in hardware on
 a Pi 3/4 and in software on a Pi 5, which has no H.264 decoder.
@@ -472,9 +471,10 @@ Nothing here polls the player on a timer. That is what stops its cli interface
 answering at all, and the reply is taken within a second or so of the action
 that wanted it, rather than continuously.
 
-Subtitle delay is a separate capability from subtitle selection, and VLC's cli
-interface has no verb for it. VLC does not advertise the capability, so a client
-knows not to offer buttons that would do nothing.
+Subtitle delay is separate from subtitle selection. VLC's cli interface has no
+verb for it, but its `key` command simulates a hotkey, and the subtitle-delay
+hotkey moves the same variable VLC renders with. How far one press moves it is
+`subtitle_delay_step` in the settings.
 
 ## Configuring the player
 

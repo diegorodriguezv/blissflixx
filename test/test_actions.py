@@ -136,38 +136,3 @@ class TestControlSurfaceMatches:
         assert "remoteModal" in html
         assert len(set(re.findall(r"doAction\('([a-z0-9_]+)'\)", html))) > 10
 
-
-class TestBackendCapabilityReporting:
-    """
-    The UI renders all 17 buttons whatever backend is active, so a backend that
-    implements fewer has to declare that, or actions are dropped silently.
-    """
-
-    def test_the_key_backend_declares_every_capability_it_can(self):
-        """
-        Every capability, now including subtitle delay: VLC's cli has no verb
-        for it, but it has a "key" command that simulates a hotkey press, and
-        the subtitle-delay hotkey moves the variable VLC renders with. See
-        VlcProcess._shift_subtitle_delay.
-
-        Stated as the set it is rather than as everything, so a capability
-        quietly dropped for a good reason has to be named here rather than
-        passing unnoticed.
-        """
-        from blissflixx.player.backend import ALL_CAPABILITIES
-
-        missing = {c for c in ALL_CAPABILITIES if not VlcProcess().supports(c)}
-        assert missing == set(), missing
-
-    def test_ui_has_more_actions_than_there_are_capabilities(self):
-        """
-        Capability flags are coarser than actions: one 'seek' capability covers
-        four seek actions. This records that the two vocabularies are not
-        interchangeable, so nobody tries to compare them directly later.
-        """
-        from blissflixx.player.backend import ALL_CAPABILITIES
-
-        assert len(SERVER_ACTIONS) > len(ALL_CAPABILITIES)
-        # Not a constant: this is a floor to catch actions losing their
-        # capability, so adding one legitimately moves it.
-        assert len(ALL_CAPABILITIES) >= 6

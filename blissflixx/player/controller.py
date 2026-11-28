@@ -8,7 +8,6 @@ import cherrypy
 from .. import playquality
 from ..paths import DATA_PATH
 from . import ythelper
-from .backends import DEFAULT_BACKEND, get_backend
 from .localproc import LocalFileProcess
 from .ltproc import LibtorrentProcess
 from .vlcproc import VlcProcess
@@ -691,7 +690,7 @@ class PlaybackController:
         if subs is not None and subs.get("chosen"):
             pipe.add_process(ChosenSubtitlesProcess(subs))
         pipe.add_process(src)
-        pipe.add_process(get_backend(DEFAULT_BACKEND))
+        pipe.add_process(VlcProcess.from_settings())
         # What a failover would rebuild this play with, when the source is a
         # stream with mirrors. Kept on the pipe so a playlist item carries it
         # too; see buildYtdl.

@@ -1,50 +1,38 @@
 #!/usr/bin/env python3
 
 """
-Report whether the installed player is there.
+Report whether VLC is installed and runnable.
 
-configure.sh installs packages; this checks that the binary the backend's
-defaults name is actually on the box, and prints the extra flags and device
-names for reference. It does not open the ALSA or KMS devices: whether a card
-exists depends on the board and on what is plugged into it, which is a question
-for the person at the television, not for this script.
+configure.sh installs packages; this checks that the binary VLC's defaults name
+is actually on the box, and prints the extra flags and device names for
+reference. It does not open the ALSA or KMS devices: whether a card exists
+depends on the board and on what is plugged into it, which is a question for the
+person at the television, not for this script.
 
-The check is derived from the backend's defaults, so a changed binary is
-covered without editing a list in this file.
+The check is derived from VLC's defaults, so a changed binary is covered without
+editing a list in this file.
 """
 
 import os
 import shutil
-import subprocess
 import sys
 
-from .player.backends import DEFAULT_BACKEND, backend_names, resolve_config
+from .player.vlcproc import VlcProcess
 
 
 class Check:
-    """One thing that has to be present for a backend to run."""
+    """One thing that has to be present for the player to run."""
 
-    def __init__(self, backend, label, kind, value):
-        self.backend = backend
+    def __init__(self, label, kind, value):
         self.label = label
         self.kind = kind
         self.value = value
 
     def __repr__(self):
-        return "Check(%r, %r, %r, %r)" % (
-            self.backend,
-            self.label,
-            self.kind,
-            self.value,
-        )
+        return "Check(%r, %r, %r)" % (self.label, self.kind, self.value)
 
     def to_dict(self):
-        return {
-            "backend": self.backend,
-            "label": self.label,
-            "kind": self.kind,
-            "value": self.value,
-        }
+        return {"label": self.label, "kind": self.kind, "value": self.value}
 
 
 class Result:
@@ -57,22 +45,21 @@ class Result:
         return dict(self.check.to_dict(), ok=self.ok, detail=self.detail)
 
 
-def plan_checks(name, config=None):
+def plan_checks(config=None):
     """
-    What has to be present for the named backend to run.
+    What has to be present for the player to run.
 
-    Derived from defaults, so this stays correct as backends change.
+    Derived from the defaults merged with the settings, so a box that moved the
+    binary is checked where it actually is.
     """
     if config is None:
-        config = resolve_config(name)
-    checks = [Check(name, "binary", "executable", config["binary"])]
+        config = VlcProcess.from_settings().config
+    checks = [Check("binary", "executable", config["binary"])]
 
     if "extra_args" in config:
         # Nothing to check, but noting the flags would help someone reading a
         # failure. Recorded as informational rather than verified.
-        checks.append(
-            Check(name, "flags", "informational", " ".join(config["extra_args"]))
-        )
+        checks.append(Check("flags", "informational", " ".join(config["extra_args"])))
 
     return checks
 
@@ -92,125 +79,56 @@ def run_check(check):
     return Result(check, False, "unknown check kind " + check.kind)
 
 
-def run_all(names=None):
-    if names is None:
-        names = backend_names()
-    results = []
-    for name in names:
-        try:
-            config = resolve_config(name)
-        except KeyError as exc:
-            results.append(Result(Check(name, "config", "unknown", str(exc)), False))
+def run_all():
+    return [run_check(check) for check in plan_checks()]
+
+
+def render(results):
+    """The checks, one per line, under the player's name."""
+    lines = ["", "VLC"]
+    for r in results:
+        if r.check.kind == "informational":
+            lines.append("    flags        " + r.detail)
             continue
-        for check in plan_checks(name, config):
-            results.append(run_check(check))
-    return results
-
-
-def render(results, active=None):
-    """
-    Group results under one heading per backend.
-
-    Grouped explicitly rather than relying on the caller passing them in order,
-    so a heading cannot repeat if a backend's results are ever interleaved.
-    """
-    grouped = {}
-    for r in results:
-        grouped.setdefault(r.check.backend, []).append(r)
-
-    lines = []
-    for backend, items in grouped.items():
-        marker = " (active)" if backend == active else ""
-        lines.append("")
-        lines.append(backend + marker)
-        for r in items:
-            if r.check.kind == "informational":
-                lines.append("    flags        " + r.detail)
-                continue
-            lines.append(
-                "    [%s] %-14s %s%s"
-                % (
-                    "ok" if r.ok else "MISSING",
-                    r.check.value,
-                    r.check.label,
-                    "" if r.ok else "  <- " + r.detail,
-                )
+        lines.append(
+            "    [%s] %-14s %s%s"
+            % (
+                "ok" if r.ok else "MISSING",
+                r.check.value,
+                r.check.label,
+                "" if r.ok else "  <- " + r.detail,
             )
+        )
     return "\n".join(lines)
 
 
-#: What to change when something is missing. Kept here so the advice and the
-#: check live together.
-REMEDY = {
-    "vlc": "apt install vlc",
-}
-
-
-def render_remedies(results):
-    """A short line per backend with something missing."""
-    broken = []
-    for r in results:
-        if not r.ok and r.check.kind != "informational":
-            broken.append(r.check.backend)
-    lines = []
-    for name in sorted(set(broken)):
-        lines.append("  " + name + ": " + REMEDY.get(name, "see the README"))
-    return "\n".join(lines)
-
-
-def is_ready(results, backend):
-    """Whether every real check for a backend passed."""
-    relevant = [
-        r
-        for r in results
-        if r.check.backend == backend and r.check.kind != "informational"
-    ]
+def is_ready(results):
+    """Whether every real check passed. No checks at all is not a pass."""
+    relevant = [r for r in results if r.check.kind != "informational"]
     return bool(relevant) and all(r.ok for r in relevant)
 
 
-def missing_for(results, backend):
+def missing(results):
     return [
-        r.check.value
-        for r in results
-        if r.check.backend == backend and not r.ok and r.check.kind != "informational"
+        r.check.value for r in results if not r.ok and r.check.kind != "informational"
     ]
 
 
 def main(argv=None):
-    argv = argv if argv is not None else sys.argv[1:]
+    results = run_all()
 
-    active = DEFAULT_BACKEND
-    wanted = [a for a in argv if not a.startswith("-")] or None
-    results = run_all(wanted)
-
-    print("Player backend readiness")
-    print(render(results, active=active))
+    print("Player readiness")
+    print(render(results))
     print("")
 
-    # Only judge the active backend when it was actually among the checks.
-    # Asking about one backend is a diagnostic for that backend; saying the
-    # untouched active one is "not ready" would be both wrong and unexplained.
-    checked = list(dict.fromkeys(r.check.backend for r in results))
-    if wanted is None or active in checked:
-        if not is_ready(results, active):
-            print("The active backend (%s) is NOT ready:" % active)
-            print(render_remedies(results))
-            return 1
-        print("The active backend (%s) is ready." % active)
-    else:
-        print(
-            "Active backend is %s, which was not among the backends checked." % active
-        )
+    if not is_ready(results):
+        print("VLC is NOT ready:")
+        print("  " + ", ".join(missing(results)))
+        print("")
+        print("To fix:  apt install vlc")
+        return 1
 
-    others = [n for n in checked if n != active and not is_ready(results, n)]
-    if others:
-        print("")
-        print("Not ready, and not in use:")
-        for name in others:
-            print("  %s: %s" % (name, ", ".join(missing_for(results, name))))
-        print("")
-        print("To fix, install or reconfigure them:")
-        print(render_remedies(results))
+    print("VLC is ready.")
     return 0
 
 

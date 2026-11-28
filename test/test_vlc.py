@@ -1,15 +1,10 @@
 """
-The VLC and GStreamer backends.
+VLC, the player.
 
-Both were written from invocations measured working on the Pi, so these tests
-pin the exact argv rather than the shape of it. Neither cvlc nor gst-launch-1.0
-is run: there is no HDMI or KMS hardware here, and kmssink and drm_vout have no
-target. What is verified offline is that the right command would be issued, and
-that control commands are formed correctly.
-
-v4l2h264dec, which the default GStreamer pipeline needs, is absent on a machine
-without the Pi's kernel packages. That is exactly why the decoders are
-configurable rather than hardcoded, and why nothing here needs the element.
+Written from invocations measured working on the Pi, so these tests pin the exact
+argv rather than the shape of it. cvlc is not run: there is no HDMI or KMS
+hardware here, and drm_vout has no target. What is verified offline is that the
+right command would be issued, and that control commands are formed correctly.
 """
 
 import os
@@ -21,14 +16,6 @@ import unittest.mock as m
 import pytest
 
 from blissflixx.player import vlcproc
-from blissflixx.player.backend import (
-    CAP_AUDIO_TRACK,
-    CAP_PAUSE,
-    CAP_SEEK,
-    CAP_STOP,
-    CAP_SUBTITLES,
-    CAP_VOLUME,
-)
 from blissflixx.player.processpipe import ProcessException
 from blissflixx.player.vlcproc import (
     _DECODED_FRAMES,
@@ -358,7 +345,7 @@ class TestVlcCommand:
         """
         Without it a pause or a seek changes nothing visible. The person
         watching has no way to tell whether the button worked, which is the whole
-        reason the UI has an on-screen display on the other backends.
+        reason the UI has an on-screen display.
         """
         cmd = vlc({"outfile": FILE_OUT})
         assert "--osd" in cmd
@@ -430,9 +417,7 @@ class TestVlcPlatformVariants:
         from blissflixx.settings import save
 
         save("player-vlc", {"audio_device": device})
-        from blissflixx.player.backends import get_backend
-
-        cmd = get_backend("vlc").build_command({"outfile": FILE_OUT})
+        cmd = VlcProcess.from_settings().build_command({"outfile": FILE_OUT})
         assert "--alsa-audio-device=" + device in cmd, label
 
 
@@ -976,30 +961,6 @@ class TestVlcControl:
         proc.control("show_subtitle")
         assert sent == []
 
-    def test_declared_capabilities(self):
-        proc = VlcProcess()
-        for cap in (
-            CAP_PAUSE,
-            CAP_STOP,
-            CAP_SEEK,
-            CAP_VOLUME,
-            CAP_SUBTITLES,
-            CAP_AUDIO_TRACK,
-        ):
-            assert proc.declares(cap), cap
-
-    def test_subtitles_and_audio_track_are_declared(self):
-        """
-        Both are controllable after all: strack and atrack list their tracks and
-        the asterisk shows which is active, so visibility can be turned off with
-        -1 and back on with a real id. The buttons were hidden when these were
-        believed to be missing, which took them away from anyone who could have
-        used them.
-        """
-        proc = VlcProcess()
-        assert proc.declares(CAP_SUBTITLES) is True
-        assert proc.declares(CAP_AUDIO_TRACK) is True
-
     def test_volume_is_sent_with_the_verb_the_interface_actually_has(self):
         """
         "vol" is not a cli verb; "volume" is. An unrecognised command is not
@@ -1107,27 +1068,6 @@ class TestVlcControl:
         server's stdin, which is at EOF, and the cli interface exits at once.
         """
         assert VlcProcess().stdin_pipe is True
-
-    def test_vlc_declares_every_capability(self):
-        """
-        Pinned as an explicit set rather than a length, so gaining or losing a
-        capability has to be a deliberate edit here.
-
-        VLC used to be exactly one behind mpv: subtitle delay, because this
-        VLC's cli interface has no verb for it. It has none for the delay, still
-        -- but it does have a "key" command that simulates a hotkey press, and
-        the subtitle-delay hotkey moves the very variable VLC renders with, so
-        the capability is real and is declared. See
-        VlcProcess._shift_subtitle_delay for what was measured.
-
-        The UI carries one fixed set of controls, so everything it offers has to
-        be something this backend really does.
-        """
-        from blissflixx.player.backend import ALL_CAPABILITIES
-
-        missing = ALL_CAPABILITIES - VlcProcess().capabilities
-        assert missing == set(), missing
-
 
 class _FakeStdin:
     """
@@ -1669,9 +1609,7 @@ class TestEmbeddedSubtitlesAreEnabledOnStart:
     A file with subtitles in it should show them without being asked.
 
     VLC starts with no subtitle track selected, so a file with embedded
-    subtitles played silently until somebody pressed the subtitle button. VLC
-    being the default backend made that the common case rather than the edge
-    one.
+    subtitles played silently until somebody pressed the subtitle button. VLC being the player made that the common case rather than the edge one.
 
     The old player has always shown subtitles from the start, so this brings VLC
     to the behaviour the project already had, which is what "subtitles are
