@@ -1,6 +1,6 @@
 import urllib.parse
 
-from ..chanutils.chanutils import title_query
+from ..chanutils.text import title_query
 from ..chanutils.torrent import is_main, is_torrent
 from ..settings import load
 

@@ -32,7 +32,7 @@ import cherrypy
 import requests
 
 from ...playitem import PlayItem, PlayItemList
-from ..chanutils import get_json, movie_title_year, replace_entity
+from .. import get_json, movie_title_year, replace_entity
 
 #: Arctic Shift's search endpoint. Posts and comments are separate paths; only
 #: posts carry what these channels show.

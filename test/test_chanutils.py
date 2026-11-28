@@ -10,21 +10,19 @@ import pytest
 
 from blissflixx.chanutils import (
     byte_size,
-    movie_title_year,
-    number_commas,
-    replace_entity,
-    series_season_episode,
-)
-from blissflixx.chanutils.chanutils import (
-    release_kind,
-    title_query,
     convert_date,
     convert_duration,
     get_attr,
     get_text,
     get_text_content,
+    movie_title_year,
+    number_commas,
+    release_kind,
+    replace_entity,
     select_all,
     select_one,
+    series_season_episode,
+    title_query,
 )
 
 
@@ -316,9 +314,10 @@ class TestTitleQuery:
         ) == {"title": "The Pacific", "year": 2010}
 
     def test_a_bare_episode_takes_its_series_from_the_pack_folder(self):
-        assert title_query(
-            "The Pacific (2010) Mp4 1080p/Season 1/Episode 10.mp4"
-        ) == {"title": "The Pacific", "year": 2010}
+        assert title_query("The Pacific (2010) Mp4 1080p/Season 1/Episode 10.mp4") == {
+            "title": "The Pacific",
+            "year": 2010,
+        }
 
     def test_a_year_that_is_the_title_is_not_repeated(self):
         assert title_query("1917") == {"title": "1917"}

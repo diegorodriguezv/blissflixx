@@ -1,206 +1,6 @@
-import datetime
-import html
-import html.entities
-import os
-import random
+"""Titles and release names: what a name is, and how to search for it."""
+
 import re
-import urllib.error
-import urllib.parse
-
-import lxml.html
-import requests
-from lxml.cssselect import CSSSelector
-
-# The CORS proxy is dead: this App Engine instance dates from 2019 and is long
-# gone. Nothing in BlissFlixx passes proxy=True, so this path is never taken.
-# It is kept, rather than removed, because get() and post() expose proxy= as
-# part of this module's public surface and community channels in plugins/ may
-# still pass it. Do not add new callers.
-_PROXY_LIST = [{"url": "http://blissflixx-proxy1.appspot.com"}]
-
-# Default network timeout in seconds. Without this a stalled remote host blocks
-# a CherryPy request thread indefinitely. Override with BF_TIMEOUT if a slow
-# link needs longer.
-try:
-    _TIMEOUT = float(os.environ.get("BF_TIMEOUT", "20"))
-except ValueError:
-    _TIMEOUT = 20.0
-
-
-_HEADERS = {
-    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-    "accept-language": "en-GB,en-US;q=0.8,en;q=0.6",
-    "cache-control": "max-age=0",
-    "user-agent": "Mozilla/5.0 (page) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/37.0.2062.120 Safari/537.36",
-    #'Client-ID':'tq6hq1srip0i37ipzuscegt7viex9fh'   # Just for Twitch API
-}
-
-
-def _get_proxy_url():
-    global _PROXY_LIST
-    if _PROXY_LIST is None:
-        _PROXY_LIST = get_json("http://blissflixx.rocks/feeds/proxies.json")
-    p = random.randint(0, len(_PROXY_LIST) - 1)
-    return _PROXY_LIST[p]["url"]
-
-
-def _get_proxy_headers(headers):
-    headers = headers.copy()
-    headers["origin"] = "blissflixx"
-    return headers
-
-
-def get(url, params=None, proxy=False, session=None, headers=None, timeout=None):
-    if not headers:
-        headers = _HEADERS
-    else:
-        headers = headers.copy()
-        headers.update(_HEADERS)
-    if proxy:
-        if params is not None:
-            utfparams = {}
-            for k, v in params.items():
-                utfparams[k] = str(v).encode("utf-8")
-            url = url + "?" + urllib.parse.urlencode(utfparams)
-        params = {"url": url}
-        url = _get_proxy_url()
-        headers = _get_proxy_headers(headers)
-
-    if session is None:
-        session = new_session()
-    r = session.get(url, params=params, headers=headers, timeout=timeout or _TIMEOUT)
-    if r.status_code >= 300:
-        raise Exception(
-            "Request : '"
-            + url
-            + "' returned: "
-            + str(r.status_code)
-            + "\nparams:"
-            + str(params)
-            + "\nheaders:"
-            + str(headers)
-        )
-    return r
-
-
-def post(url, payload, proxy=False, session=None, timeout=None):
-    headers = _HEADERS
-
-    if proxy:
-        payload["__url__"] = url
-        url = _get_proxy_url()
-        headers = _get_proxy_headers(headers)
-
-    if session is None:
-        session = new_session()
-    r = session.post(url, data=payload, headers=headers, timeout=timeout or _TIMEOUT)
-    if r.status_code >= 300:
-        raise Exception("Request : '" + url + "' returned: " + str(r.status_code))
-
-    return r
-
-
-def post_doc(url, payload, **kwargs):
-    r = post(url, payload, **kwargs)
-    return lxml.html.fromstring(r.text)
-
-
-def post_json(url, payload, **kwargs):
-    r = post(url, payload, **kwargs)
-    return r.json()
-
-
-def get_doc(url, params=None, **kwargs):
-    r = get(url, params=params, **kwargs)
-    return lxml.html.fromstring(r.text)
-
-
-def get_json(url, params=None, **kwargs):
-    r = get(url, params=params, **kwargs)
-    return r.json()
-
-
-def new_session():
-    return requests.session()
-
-
-def select_one(tree, expr):
-    sel = CSSSelector(expr)
-    el = sel(tree)
-    if isinstance(el, list) and len(el) > 0:
-        return el[0]
-    else:
-        return None
-
-
-def select_all(tree, expr):
-    sel = CSSSelector(expr)
-    return sel(tree)
-
-
-def get_attr(el, name):
-    if el is not None:
-        return el.get(name)
-    else:
-        return None
-
-
-def get_text(el):
-    if el is not None and el.text is not None:
-        return el.text.strip()
-    else:
-        return None
-
-
-def get_text_content(el):
-    if el is not None:
-        return el.text_content().strip()
-    else:
-        return None
-
-
-def byte_size(num, suffix="B"):
-    for unit in ["", "K", "M", "G", "T", "P", "E", "Z"]:
-        if abs(num) < 1024.0:
-            return f"{num:3.1f} {unit}{suffix}"
-        num /= 1024.0
-    return f"{num:.1f} Y{suffix}"
-
-
-def replace_entity(text):
-    def fixup(m):
-        text = m.group(0)
-        if text[:2] == "&#":
-            # character reference
-            try:
-                if text[:3] == "&#x":
-                    return chr(int(text[3:-1], 16))
-                else:
-                    return chr(int(text[2:-1]))
-            except ValueError:
-                pass
-        else:
-            # named entity
-            try:
-                text = chr(html.entities.name2codepoint[text[1:-1]])
-            except KeyError:
-                pass
-            return text  # leave as is
-
-    return re.sub(r"&#?\w+;", fixup, text)
-
-
-def number_commas(x):
-    if type(x) not in [type(0), type(0)]:
-        return "0"
-    if x < 0:
-        return "-" + number_commas(-x)
-    result = ""
-    while x >= 1000:
-        x, r = divmod(x, 1000)
-        result = f",{r:03d}{result}"
-    return f"{x}{result}"
-
 
 MOVIE_RE = re.compile(r"(.*)[\(\[]?((?:19|20)\d\d)(?:[^pP\d]|$)[\)\]]?.*$")
 SERIES_RE = re.compile(r"(.*)S(\d\d)E(\d\d).*$", re.IGNORECASE)
@@ -219,9 +19,7 @@ _EPISODE_WORD_RE = re.compile(
 )
 # "Season 2/" or "S02/" as a directory in a path. The trailing slash is what
 # tells it from a season marker in a title.
-_SEASON_DIR_RE = re.compile(
-    r"(?:^|/)\s*(?:season|s)\s*0*(\d{1,2})\s*/", re.IGNORECASE
-)
+_SEASON_DIR_RE = re.compile(r"(?:^|/)\s*(?:season|s)\s*0*(\d{1,2})\s*/", re.IGNORECASE)
 _SEASON_WORD_RE = re.compile(r"\bSeasons?\s*([\d][\d,\s&and\-–to]*)", re.IGNORECASE)
 _SEASON_RANGE_RE = re.compile(r"\bS(\d{1,2})\s*[-–to]+\s*S?(\d{1,2})\b", re.IGNORECASE)
 _COMPLETE_SERIES_RE = re.compile(
@@ -343,7 +141,7 @@ def release_kind(name):
         folder = _SEASON_DIR_RE.search(prefix)
         if folder:
             season = int(folder.group(1))
-            prefix = prefix[folder.end():]
+            prefix = prefix[folder.end() :]
         series = prefix.strip(" -([]/")
         info = {"kind": "episode", "episode": int(word_ep.group(1))}
         # A file may be called just "Episode 09", with the series only in the
@@ -355,7 +153,9 @@ def release_kind(name):
         return info
 
     # Dated TV episodes (talk shows, sports, dailies): "Show 2026 11 13" / "2026-11-13"
-    airdate_m = re.search(r"\b(20\d{2})[\s._-](0?[1-9]|1[0-2])[\s._-](0?[1-9]|[12]\d|3[01])\b", norm)
+    airdate_m = re.search(
+        r"\b(20\d{2})[\s._-](0?[1-9]|1[0-2])[\s._-](0?[1-9]|[12]\d|3[01])\b", norm
+    )
     if airdate_m:
         series = norm[: airdate_m.start()].strip(" -([])")
         if not series:
@@ -390,7 +190,9 @@ def release_kind(name):
         nums_all = [int(x) for x in re.findall(r"\d+", grp)]
         resolutions = {360, 480, 576, 720, 1080, 1440, 2160, 4320}
         nums = [n for n in nums_all if 1 <= n <= 99 and n not in resolutions]
-        range_word = re.search(r"(\d{1,2})\s*(?:-|–|\bto\b)\s*(\d{1,2})", grp, re.IGNORECASE)
+        range_word = re.search(
+            r"(\d{1,2})\s*(?:-|–|\bto\b)\s*(\d{1,2})", grp, re.IGNORECASE
+        )
         if range_word:
             lo, hi = int(range_word.group(1)), int(range_word.group(2))
             lo, hi = min(lo, hi), max(lo, hi)
@@ -406,11 +208,21 @@ def release_kind(name):
     if seasons or complete or tv_collection or (complete_word and not movie_pack_kw):
         # Title: cut before the first season/pack marker or quality tag.
         cut_points = []
-        for rx in (_SEASON_RANGE_RE, _SEASON_TOKEN_RE, _SEASON_WORD_RE, _COMPLETE_SERIES_RE, _COMPLETE_WORD_RE, _TV_COLLECTION_RE, _CUT_RE):
+        for rx in (
+            _SEASON_RANGE_RE,
+            _SEASON_TOKEN_RE,
+            _SEASON_WORD_RE,
+            _COMPLETE_SERIES_RE,
+            _COMPLETE_WORD_RE,
+            _TV_COLLECTION_RE,
+            _CUT_RE,
+        ):
             mm = rx.search(norm)
             if mm:
                 cut_points.append(mm.start())
-        series = norm[: min(cut_points)].strip(" -:") if cut_points else _clean_title(norm)
+        series = (
+            norm[: min(cut_points)].strip(" -:") if cut_points else _clean_title(norm)
+        )
         # Drop unbalanced trailing parens/brackets left by cutting.
         series = re.sub(r"\s*[\(\[][^)\]]*$", "", series).strip(" -:")
         series = re.sub(r"\s*\((?:19|20)\d{2}$", "", series).strip(" -:")
@@ -425,7 +237,11 @@ def release_kind(name):
         # A "series pack" spans multiple seasons or is explicitly a complete
         # series. A single season (even if labelled "complete") is a season pack.
         multi_season = len(seasons) > 1
-        complete_series = bool(_COMPLETE_SERIES_RE.search(norm)) or tv_collection or (complete_word and not seasons)
+        complete_series = (
+            bool(_COMPLETE_SERIES_RE.search(norm))
+            or tv_collection
+            or (complete_word and not seasons)
+        )
         if multi_season or complete_series:
             info["pack"] = True
             info["scope"] = "series"
@@ -435,7 +251,9 @@ def release_kind(name):
 
     # Comma-separated list of multiple titles often means a collection/pack.
     comma_parts = [p.strip() for p in re.split(r"\s*,\s*", norm) if p.strip()]
-    looks_like_title_list = len(comma_parts) >= 3 and not re.search(r"\bS\d{1,2}E\d{1,2}\b", norm, re.IGNORECASE)
+    looks_like_title_list = len(comma_parts) >= 3 and not re.search(
+        r"\bS\d{1,2}E\d{1,2}\b", norm, re.IGNORECASE
+    )
     documentary_collection = bool(re.search(r"\bdocumentaries\b", norm, re.IGNORECASE))
 
     if movie_pack_kw or looks_like_title_list or documentary_collection:
@@ -456,7 +274,11 @@ def release_kind(name):
     # Trailing year at end of title (e.g. "Norm ... 2026") not caught by MOVIE_RE.
     trail = re.match(r"^(.*\S)\s+((?:19|20)\d\d)$", norm)
     if trail:
-        return {"kind": "movie", "title": trail.group(1).strip(), "year": int(trail.group(2))}
+        return {
+            "kind": "movie",
+            "title": trail.group(1).strip(),
+            "year": int(trail.group(2)),
+        }
     return {"kind": "unknown", "title": my.get("title", _clean_title(norm))}
 
 
@@ -530,114 +352,3 @@ def title_query(name):
     if year is not None:
         answer["year"] = year
     return answer
-
-
-class UrlInfo:
-    #: How much of a reply is read. This is asked for a page title, and the same
-    #: box takes a stream -- an .m3u8, an .mp4 -- where there is no title at the
-    #: top of it. Reading all of a film to look for one is not happening.
-    MAX_BYTES = 512 * 1024
-
-    def __init__(self, url):
-        self.url = url
-        # A streamed read with a timeout, for the same two reasons: the reply
-        # may be a film, and a host that never answers must not hold the page.
-        with requests.get(url, timeout=_TIMEOUT, stream=True) as r:
-            self.page = r.raw.read(self.MAX_BYTES, decode_content=True)
-        # An empty reply has no title either; lxml refuses to parse one.
-        self.tree = lxml.html.fromstring(self.page if self.page else b"<html></html>")
-
-    def get_html_title(self):
-        # The raw <title> text is returned undecoded. This has been changed
-        # three times and the current behaviour is the one that works:
-        #   d92a9d1  plain text
-        #   5fd8537  .encode("latin-1").decode("utf-8)")   <- mojibake hack, buggy
-        #   18cc444  html.unescape(text), but then returned the undecoded text
-        # html.unescape is still the right call for an "&amp;" in a title, but
-        # it was tried and did not fix the reported problem, so returning the
-        # decoded form is left as a deliberate decision rather than an
-        # accident. Only caller is blissflixx/api/playlink.py, which shows the title
-        # in the player.
-        #
-        # That caller also takes a stream, and a stream has no <title> in it at
-        # all: an .m3u8 starts with #EXTM3U. None says so, and playlink names
-        # the item from its URL -- this used to index straight through the
-        # missing node, which made pasting a stream URL a 500.
-        node = self.tree.find(".//title")
-        if node is None or not node.text:
-            return None
-        # decoded = html.unescape(text)
-        return node.text
-
-    def get_youtube_video_description(self):
-        return self.tree.find(".//meta[@property='og:description']").get("content")
-
-    def get_youtube_video_thumbnail(self):
-        return self.tree.find(".//meta[@property='og:image']").get("content")
-
-    def get_youtube_video_publish_date(self):
-        return convert_date(
-            self.tree.find(".//meta[@itemprop='datePublished']").get("content")
-        )
-
-    def get_youtube_video_length(self):
-        """
-        Returns youtube video length in the format minute(s): seconds from the url
-        """
-        return convert_duration(
-            self.tree.find(".//meta[@itemprop='duration']").get("content")
-        )
-
-    def get_youtube_video_channel(self):
-        return self.tree.find(".//span[@itemprop='author']/link[@itemprop='name']").get(
-            "content"
-        )
-
-
-def convert_date(iso8601):
-    dt = datetime.datetime.fromisoformat(iso8601)
-    return f"{dt.year}-{dt.month:02d}-{dt.day:02d}"
-
-
-def convert_duration(iso8601):
-    """
-    "duration": "PT4M13S",
-    The time is formatted as an ISO 8601 string. PT stands for Time Duration, 4M is
-    4 minutes, and 13S is 13 seconds.
-    For example, "P3Y6M4DT12H30M5S" represents a duration of "three years, six months,
-    four days, twelve hours, thirty minutes, and five seconds".
-    """
-    per_pos = iso8601.find("T")
-    per = ""
-    if per_pos > 0:
-        per = iso8601[1:per_pos]
-        iso8601 = iso8601[per_pos + 1 :]
-    h_pos = iso8601.find("H")
-    h = ""
-    if h_pos > 0:
-        h = iso8601[:h_pos]
-        iso8601 = iso8601[h_pos + 1 :]
-    m = ""
-    m_pos = iso8601.find("M")
-    if m_pos > 0:
-        m = iso8601[:m_pos]
-        iso8601 = iso8601[m_pos + 1 :]
-    if h:
-        if len(m) == 0:
-            m = "00"
-        if len(m) == 1:
-            m = "0" + m
-    else:
-        if not m:
-            m = "0"
-    s = ""
-    s_pos = iso8601.find("S")
-    if s_pos > 0:
-        s = iso8601[:s_pos]
-    if len(s) == 0:
-        s = "00"
-    elif len(s) == 1:
-        s = "0" + s
-    if per:
-        return f"{per} {h}:{m}:{s}" if h else f"{per} {m}:{s}"
-    return f"{h}:{m}:{s}" if h else f"{m}:{s}"

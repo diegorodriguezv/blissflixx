@@ -43,7 +43,7 @@ SUBS_EXTS = (".srt", ".ass", ".ssa", ".vtt")
 def icon_for_title(title, fallback="/img/icons/film.svg"):
     """Icon representing the kind of release inferred from its name."""
     try:
-        from ..chanutils.chanutils import release_kind
+        from ..chanutils.text import release_kind
 
         info = release_kind(title or "")
         kind = info.get("kind")
@@ -130,7 +130,7 @@ def _pack_folder_info(file_name):
     that carries a year is read; "Season 2" parses to a title too, and it is
     not one.
     """
-    from ..chanutils.chanutils import movie_title_year
+    from ..chanutils.text import movie_title_year
 
     parts = (file_name or "").replace("\\", "/").split("/")
     if len(parts) < 2:
@@ -157,7 +157,7 @@ def subtitle_context(pack_title, file_name):
     search page shows and lets the person correct; the alternative is a
     search for the whole series.
     """
-    from ..chanutils.chanutils import movie_title_year, release_kind, without_year
+    from ..chanutils.text import movie_title_year, release_kind, without_year
 
     pack = release_kind(pack_title or "")
     file_info = release_kind(file_name_in_path(file_name or ""))
@@ -209,7 +209,7 @@ def subtitle_context(pack_title, file_name):
 
 def _episode_of(name):
     """(season, episode) a name belongs to, using the shared detector."""
-    from ..chanutils.chanutils import release_kind
+    from ..chanutils.text import release_kind
 
     info = release_kind(name or "")
     if info.get("kind") != "episode":

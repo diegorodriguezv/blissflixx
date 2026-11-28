@@ -5,7 +5,7 @@ import subprocess
 
 import cherrypy
 
-from ..chanutils.chanutils import (
+from ..chanutils.text import (
     movie_title_year,
     release_kind,
     series_season_episode,

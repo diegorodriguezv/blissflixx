@@ -3,7 +3,7 @@ import requests
 
 from blissflixx.api import playlink
 from blissflixx.api.common import ApiError
-from blissflixx.chanutils import chanutils
+from blissflixx.chanutils import UrlInfo
 
 PLAYLIST = "https://2gblive.akamaized.net/hls/live/2033805/2GB/index.m3u8"
 
@@ -29,10 +29,8 @@ class TestReadingAPage:
     @pytest.fixture
     def reply(self, monkeypatch):
         def _reply(body):
-            monkeypatch.setattr(
-                chanutils.requests, "get", lambda url, **kw: _Reply(body)
-            )
-            return chanutils.UrlInfo("http://example.com/")
+            monkeypatch.setattr(requests, "get", lambda url, **kw: _Reply(body))
+            return UrlInfo("http://example.com/")
 
         return _reply
 
