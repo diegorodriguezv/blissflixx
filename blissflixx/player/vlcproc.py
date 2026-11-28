@@ -602,8 +602,8 @@ class VlcProcess(PlayerBackend):
     """
     Renders via cvlc.
 
-    cvlc takes argv, so no shell is needed. It can read a
-    growing http url, so it works with or without the dlsrv stage.
+    cvlc takes argv, so no shell is needed, and it reads an http url
+    directly -- no process of ours has to sit in front of the stream.
     """
 
     capabilities = frozenset(

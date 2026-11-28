@@ -21,7 +21,6 @@ import pytest
 import blissflixx.player.buffer as buffer
 import blissflixx.player.ltproc as ltproc
 import blissflixx.player.controller as player_module
-import blissflixx.player.processpipe as processpipe
 import blissflixx.player.vlcproc as vlcproc
 import blissflixx.player.ytdlproc as ytdlproc
 
@@ -849,21 +848,8 @@ class TestPanelFields:
         info = proc.debug()
         assert info["is_source"] is True
         assert info["url"] == "https://www.youtube.com/watch?v=abc"
-        assert info["download"] is False
         assert info["split"] is True
         assert info["live"] is False
-
-    def test_a_source_that_downloads_does_not_claim_a_stream_shape(self):
-        """
-        A site yt-dlp has to download rather than resolve never answers "one
-        stream or two": saying "one stream" there would be a guess.
-        """
-        proc = ytdlproc.YoutubeDlProcess("https://www.itv.com/watch")
-        proc.args = {"outfile": processpipe.OUT_FILE, "pid": 123}
-        info = proc.debug()
-        assert info["download"] is True
-        assert "split" not in info
-        assert "live" not in info
 
     def test_a_source_that_has_not_answered_yet_still_answers(self):
         info = ytdlproc.YoutubeDlProcess("https://youtu.be/abc").debug()

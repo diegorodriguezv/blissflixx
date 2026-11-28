@@ -29,7 +29,6 @@ MSG_PROCESS_FINISHED = 3
 MSG_PLAYER_PIPE_STOPPED = 4
 
 TMP_DIR = "/tmp/blissflixx"
-OUT_FILE = "/tmp/blissflixx/bf.out"
 #: Seconds to wait for a finished process's output to be read out of its pipe
 #: before giving up on it.
 _COPY_DRAIN_TIMEOUT = 5
@@ -912,12 +911,6 @@ class ExternalProcess(Process):
             # marked before it can possibly be observed.
             self._terminate()
 
-        # The download is not deleted. It used to be, right here, by removing
-        # OUT_FILE -- so a download that was interrupted, or stopped on purpose,
-        # started again from nothing. Someone on a poor connection or with poor
-        # peers would never finish anything. Clearing this out is a deliberate
-        # user action now, never a side effect of stopping.
-
     @abstractmethod
     def _get_cmd(self, args):
         """Return the command to run, as a string or argv list."""
@@ -939,8 +932,8 @@ class ExternalProcess(Process):
         With a timeout it gives up after that many seconds and raises.
 
         Both raise ProcessException at end of output, which is what the stages
-        waiting on a startup line depend on to stop looping: dlsrv, the torrent
-        stage and yt-dlp all call this with no timeout inside a while True, and
+        waiting on a startup line depend on to stop looping: the torrent stage
+        and yt-dlp all call this with no timeout inside a while True, and
         would otherwise block forever on a process that died silently.
         """
         try:

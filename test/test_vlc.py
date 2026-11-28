@@ -387,7 +387,7 @@ class TestVlcCommand:
         assert not [a for a in vlc({"outfile": FILE_OUT}) if "--sub-file" in a]
 
     def test_reads_a_growing_http_url(self):
-        """VLC handles the dlsrv stage's url itself, with no tail process."""
+        """VLC reads an http source directly, with no tail process."""
         assert vlc({"outfile": HTTP_OUT})[-1] == HTTP_OUT
 
     def test_exits_when_playback_ends(self):

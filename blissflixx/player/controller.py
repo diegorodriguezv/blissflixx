@@ -9,7 +9,6 @@ from .. import playquality
 from ..paths import DATA_PATH
 from . import ythelper
 from .backends import DEFAULT_BACKEND, get_backend
-from .dlsrvproc import DlsrvProcess
 from .localproc import LocalFileProcess
 from .ltproc import LibtorrentProcess
 from .vlcproc import VlcProcess
@@ -670,11 +669,7 @@ class PlaybackController:
             self.main_thread.join()
         self._stop_check()
 
-    def _player_stage(self, http, dlsrv):
-        """Return the player stage for a pipeline."""
-        return get_backend(DEFAULT_BACKEND)
-
-    def build(self, title, src, subs=None, http=False, dlsrv=True):
+    def build(self, title, src, subs=None):
         """
         Assemble a pipeline without starting it.
 
@@ -696,11 +691,7 @@ class PlaybackController:
         if subs is not None and subs.get("chosen"):
             pipe.add_process(ChosenSubtitlesProcess(subs))
         pipe.add_process(src)
-        if not http and dlsrv:
-            # The file is still growing, so it is served over http rather than
-            # piped, which is what lets the player follow it.
-            pipe.add_process(DlsrvProcess())
-        pipe.add_process(self._player_stage(http, dlsrv))
+        pipe.add_process(get_backend(DEFAULT_BACKEND))
         # What a failover would rebuild this play with, when the source is a
         # stream with mirrors. Kept on the pipe so a playlist item carries it
         # too; see buildYtdl.
@@ -724,10 +715,8 @@ class PlaybackController:
             self.pending = None
             raise
 
-    def play(
-        self, title, src, subs=None, http=False, dlsrv=True, playlist=None, index=None
-    ):
-        self.playPipe(self.build(title, src, subs, http, dlsrv), playlist, index)
+    def play(self, title, src, subs=None, playlist=None, index=None):
+        self.playPipe(self.build(title, src, subs), playlist, index)
 
     def _enqueue(self, *items):
         """
@@ -778,11 +767,7 @@ class PlaybackController:
                 url = sources[0]
         if title is None:
             title = url
-        # True means yt-dlp should only resolve the stream (--simulate), so the
-        # bytes are piped straight to the player instead of buffered to disk.
-        pipe = self.build(
-            title, YoutubeDlProcess(url), subs, ythelper.skip_download(url)
-        )
+        pipe = self.build(title, YoutubeDlProcess(url), subs)
         # A row that carried mirrors: the player may try the next one when this
         # URL never shows a picture. A row with none gets the single URL and is
         # not tracked -- the quality journal is about channels, and a YouTube
@@ -807,7 +792,7 @@ class PlaybackController:
         if files is None and wanted.get("idx") is not None:
             files = [{"idx": wanted["idx"], "name": wanted.get("name")}]
         source = LibtorrentProcess(url, idx, files or [], stall_since=stall_since)
-        pipe = self.build(title, source, subs, True)
+        pipe = self.build(title, source, subs)
         # Remember how to restart this torrent (auto-retry on stall).
         pipe.torrent = {"url": url, "idx": idx, "title": title, "subs": subs}
         # Store torrent URL on vlcproc for subtitle discovery / naming.
@@ -909,8 +894,7 @@ class PlaybackController:
         self.playPipe(self.buildLocalFile(filepath, title), playlist, index)
 
     def buildLocalFile(self, filepath, title):
-        # Local File path behaviour is like http
-        return self.build(title, LocalFileProcess(filepath), http=True)
+        return self.build(title, LocalFileProcess(filepath))
 
     def add_subtitles(self, chosen=None, lang=None):
         """

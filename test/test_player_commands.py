@@ -2,7 +2,7 @@
 Command construction for every pipeline stage.
 
 Each stage's _get_cmd() builds the command it will run and does no I/O, so the
-whole command surface is testable without VLC, libtorrent, dlsrv or any
+whole command surface is testable without VLC, libtorrent or any
 Raspberry Pi. Only the shape of each command is asserted: these tests check
 that the right flags, paths and arguments are assembled, not that any binary is
 installed. Whether the player actually renders video is a question for the
@@ -20,7 +20,6 @@ import unittest.mock as m
 import pytest
 
 from blissflixx.player import ythelper
-from blissflixx.player.dlsrvproc import DlsrvProcess
 from blissflixx.player.localproc import LocalFileProcess
 from blissflixx.player.subsproc import SubtitlesProcess
 from blissflixx.player.ytdlproc import YoutubeDlProcess
@@ -32,32 +31,7 @@ SHORT_URL = "https://youtu.be/dQw4w9WgXcQ"
 # BBC_URL likewise requires an 8-character programme id.
 BBC_URL_SAMPLE = "https://www.bbc.co.uk/iplayer/episode/b0000001"
 HTTP_OUT = "http://127.0.0.1:9696/movie.mkv"
-FILE_OUT = "/tmp/blissflixx/bf.out"
 SUBS = "/tmp/blissflixx/movie.srt"
-
-
-class TestDlsrv:
-    def test_argv_is_binary_then_outfile(self):
-        cmd = DlsrvProcess()._get_cmd({"outfile": FILE_OUT})
-        assert cmd[0].endswith("dlsrv")
-        assert cmd[1] == FILE_OUT
-
-    def test_pid_appended_when_present(self):
-        cmd = DlsrvProcess()._get_cmd({"outfile": FILE_OUT, "pid": 4242})
-        assert cmd == [cmd[0], FILE_OUT, "4242"]
-
-    def test_no_pid_means_two_arguments(self):
-        cmd = DlsrvProcess()._get_cmd({"outfile": FILE_OUT})
-        assert len(cmd) == 2
-
-    def test_pid_is_stringified(self):
-        """argv must be all strings; Popen accepts ints too but not mixed safely."""
-        cmd = DlsrvProcess()._get_cmd({"outfile": FILE_OUT, "pid": 7})
-        assert all(isinstance(a, str) for a in cmd)
-
-    def test_uses_argv_not_shell_string(self):
-        """dlsrv has no pipes or redirects, so it must not go through a shell."""
-        assert isinstance(DlsrvProcess()._get_cmd({"outfile": FILE_OUT}), list)
 
 
 class TestYoutubeDl:
@@ -68,7 +42,6 @@ class TestYoutubeDl:
             "--no-continue",
             "--no-playlist",
             "--no-progress",
-            "--output",
         ):
             assert flag in cmd, flag
 
@@ -156,18 +129,15 @@ class TestYoutubeDl:
         url = SHORT_URL
         assert YoutubeDlProcess(url)._get_cmd({})[-1] == url
 
-    def test_simulate_only_when_streaming_directly(self):
+    def test_it_only_resolves_the_stream(self):
         """
-        skip_download() True means the stream is piped to the player, so yt-dlp
-        only resolves it. False means the file must be fetched first.
+        The bytes are piped to the player; yt-dlp is only asked for the URLs.
         """
-        piped = YoutubeDlProcess(SHORT_URL)._get_cmd({})
-        assert "--simulate" in piped
-        assert "--print" in piped
-        assert not any(
-            "%(url)j" in part for part in piped
-        ), "the raw url form came back"
-        assert "--dump-single-json" not in piped
+        cmd = YoutubeDlProcess(SHORT_URL)._get_cmd({})
+        assert "--simulate" in cmd
+        assert "--print" in cmd
+        assert not any("%(url)j" in part for part in cmd), "the raw url form came back"
+        assert "--dump-single-json" not in cmd
 
     def test_the_streams_and_the_live_flag_are_printed_separately(self):
         """
@@ -195,14 +165,6 @@ class TestYoutubeDl:
             assert (
                 "{" not in template
             ), f"{template!r} reads as one object, which a bare NA would break"
-
-    def test_download_when_not_skipped(self):
-        """
-        ITV and openload links are downloaded rather than streamed.
-        """
-        cmd = YoutubeDlProcess("https://www.itv.com/watch")._get_cmd({})
-        assert "--simulate" not in cmd
-        assert "--dump-single-json" not in cmd
 
     def test_youtube_asks_for_h264_picture_and_sound_separately(self):
         """

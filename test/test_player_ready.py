@@ -4,8 +4,7 @@ Output parsing for every pipeline stage.
 Each stage's _ready() reads exclusively through self._readline(), so replacing
 that one method is the entire seam between "a subprocess printed some lines" and
 "the stage decided it is ready or failed". Stubbing it means the real parsing
-logic is exercised without VLC, libtorrent, dlsrv or getsubs.py ever
-running.
+logic is exercised without VLC, libtorrent or getsubs.py ever running.
 
 What is left untestable here is genuinely about the hardware: whether the
 picture and sound come out, and whether subtitles burn in correctly. What is
@@ -17,12 +16,9 @@ import types
 
 import pytest
 
-from blissflixx.player.dlsrvproc import DlsrvProcess
 from blissflixx.player.processpipe import ProcessException
 from blissflixx.player.subsproc import SubtitlesProcess
 from blissflixx.player.ytdlproc import YoutubeDlProcess
-
-YTDL_PORT = "9696"
 
 
 def feed(proc, *lines):
@@ -46,29 +42,6 @@ def stub_proc(proc, pid=4242):
     """
     proc.proc = types.SimpleNamespace(pid=pid)
     return proc
-
-
-class TestDlsrvReady:
-    def test_listening_line_makes_the_output_an_http_url(self):
-        """
-        dlsrv serves the partially downloaded file over HTTP so the player can
-        read it while it is still growing. The next stage gets that URL, not
-        the local path.
-        """
-        proc = feed(DlsrvProcess(), "Listening on 0.0.0.0:" + YTDL_PORT)
-        proc.args = {"outfile": "/tmp/bf.out"}
-        assert proc._ready() == {"outfile": "http://127.0.0.1:" + YTDL_PORT}
-
-    def test_prefix_match_not_exact(self):
-        proc = feed(DlsrvProcess(), "Listening")
-        proc.args = {"outfile": "/tmp/bf.out"}
-        assert proc._ready()["outfile"].startswith("http://127.0.0.1:")
-
-    def test_unexpected_line_is_an_error(self):
-        proc = feed(DlsrvProcess(), "something else entirely")
-        proc.args = {}
-        with pytest.raises(ProcessException, match="something else entirely"):
-            proc._ready()
 
 
 class TestYoutubeDlReady:
@@ -178,13 +151,6 @@ class TestYoutubeDlReady:
             'BFFILM:"http://x"', "BFVIDEO:NA", "BFAUDIO:NA", "BFLIVE:false", pid=99
         )
         assert out["pid"] == 99
-
-    def test_download_destination_line_yields_the_output_path(self):
-        """When yt-dlp writes a file rather than streaming, the path is used."""
-        from blissflixx.player.processpipe import OUT_FILE
-
-        out = self._ready("[download] Destination: " + OUT_FILE)
-        assert out["outfile"] == OUT_FILE
 
     def test_error_line_raises(self):
         with pytest.raises(ProcessException):

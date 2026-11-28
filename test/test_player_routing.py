@@ -32,14 +32,13 @@ import pytest
 
 import blissflixx.player.controller as player_module
 from blissflixx.api import playback as playr
-from blissflixx.player.dlsrvproc import DlsrvProcess
 from blissflixx.player.localproc import LocalFileProcess
 from blissflixx.player.ltproc import LibtorrentProcess
 from blissflixx.player.subsproc import SubtitlesProcess
 from blissflixx.player.vlcproc import VlcProcess
 
 
-def build_pipe(title="T", src=None, subs=None, http=False, dlsrv=True):
+def build_pipe(title="T", src=None, subs=None):
     """
     Run PlaybackController.play() without letting its background thread start, and return
     the ProcessPipe it queued.
@@ -50,8 +49,6 @@ def build_pipe(title="T", src=None, subs=None, http=False, dlsrv=True):
             title,
             src if src is not None else LocalFileProcess("/tmp/a.mkv"),
             subs,
-            http,
-            dlsrv,
         )
     queued = []
     while not pl.msgq.empty():
@@ -66,37 +63,9 @@ def stages(pipe):
 
 class TestPipelineComposition:
     """
-    The dlsrv stage is about *serving* a file that is still growing, which is
-    independent of which player is doing the rendering. The player stage comes
-    from the backend selection; these tests pin the serving half.
+    What a pipeline is made of. These pin the stage order independently of
+    which player is doing the rendering.
     """
-
-    def test_local_file_is_served_over_http_by_default(self):
-        """
-        A file:// url has no stream to pipe, so dlsrv serves it over http and
-        the player reads from there, which is what lets it follow a file that is
-        still being written.
-        """
-        pipe = build_pipe()
-        assert stages(pipe)[:2] == ["localfile", "dlsrv"]
-
-    def test_piped_stream_skips_dlsrv(self):
-        """
-        A stream is already live, so there is nothing to serve and nothing to
-        follow.
-        """
-        pipe = build_pipe(http=True, dlsrv=False)
-        assert "dlsrv" not in stages(pipe)
-
-    def test_dlsrv_is_added_when_the_file_is_not_piped(self):
-        assert "dlsrv" in stages(build_pipe(http=False, dlsrv=True))
-
-    def test_dlsrv_omitted_when_http_is_requested(self):
-        """
-        The distinction is http, not the backend: a live stream must not be
-        served a second time.
-        """
-        assert "dlsrv" not in stages(build_pipe(http=True, dlsrv=True))
 
     def test_default_backend_is_the_player_stage(self):
         pipe = build_pipe()
@@ -266,7 +235,7 @@ class TestPlayDoesNotBlockTheCaller:
 
         def run():
             try:
-                pl.play("title", LocalFileProcess("/tmp/a.mkv"), http=True)
+                pl.play("title", LocalFileProcess("/tmp/a.mkv"))
             except BaseException as exc:  # noqa: BLE001 - reported, not swallowed
                 caught.append(exc)
 
@@ -309,7 +278,7 @@ class TestPlayDoesNotBlockTheCaller:
     def test_an_ordinary_play_is_not_refused(self, settings):
         """The guard must not fire when there is room, which is the normal case."""
         pl = self._stalled_player()
-        pl.play("title", LocalFileProcess("/tmp/a.mkv"), http=True)
+        pl.play("title", LocalFileProcess("/tmp/a.mkv"))
         assert pl.msgq.qsize() == 2
 
 
@@ -328,7 +297,7 @@ class TestErrorBelongsToTheAttemptThatCausedIt:
         pl.error = "main playlist: end of playlist, exiting"
         pl.main_thread = object()
 
-        pl.play("title", LocalFileProcess("/tmp/a.mkv"), http=True)
+        pl.play("title", LocalFileProcess("/tmp/a.mkv"))
 
         assert pl.error is None
 
@@ -339,7 +308,7 @@ class TestErrorBelongsToTheAttemptThatCausedIt:
         """
         pl = player_module.PlaybackController()
         pl.main_thread = object()
-        pl.play("title", LocalFileProcess("/tmp/a.mkv"), http=True)
+        pl.play("title", LocalFileProcess("/tmp/a.mkv"))
 
         assert pl.msgq.get() == player_module.MSG_PLAYER_PLAY
         pl._play(pl.msgq.get())
@@ -484,9 +453,8 @@ class TestStageAvailability:
     abstraction has to cover.
     """
 
-    @pytest.mark.parametrize("cls", [DlsrvProcess, VlcProcess])
-    def test_stage_constructs_without_arguments(self, cls):
-        assert cls().name()
+    def test_the_player_stage_constructs_without_arguments(self):
+        assert VlcProcess().name()
 
     def test_subtitles_stage_needs_a_lookup(self):
         """

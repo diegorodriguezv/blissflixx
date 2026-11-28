@@ -30,7 +30,6 @@ import pytest
 
 import blissflixx.player.processpipe as pp
 from blissflixx.player.backends import BACKENDS, backend_class
-from blissflixx.player.dlsrvproc import DlsrvProcess
 from blissflixx.player.ltproc import LibtorrentProcess
 from blissflixx.player.processpipe import (
     MSG_PLAYER_PIPE_STOPPED,
@@ -848,7 +847,7 @@ class TestReadlineAtEndOfOutput:
     """
     Reading past the end of a process's output must raise, not block.
 
-    Four stages -- libtorrent, dlsrv, yt-dlp and subtitles -- call _readline()
+    Four stages -- libtorrent, yt-dlp, subtitles and the player -- call _readline()
     with no timeout inside a while True, relying on it to raise when the process
     dies. A queue looks the same whether a line is coming or the pipe has closed,
     so the copier pushes a sentinel at EOF to wake them. Without it a process
@@ -1117,24 +1116,13 @@ class TestOneReaderPerProcess:
             reader.close()
 
 
-class TestDownloadsAreNeverDeleted:
+class TestStoppingDeletesNothing:
     """
-    Nothing is removed when a stage stops.
+    Stopping a stage is not a file operation.
 
-    Every one of these sites used to delete on stop, which meant a download never
-    survived being interrupted -- least of all for someone on a poor connection
-    or with poor seeds, who would wait ten minutes and then start again from
-    nothing. Clearing is a deliberate act now, not a side effect of stopping.
+    Subtitles used to be removed on stop, so the next play fetched them again.
+    That is a deliberate act now, not a side effect of stopping.
     """
-
-    def test_stopping_a_stage_leaves_the_download_in_place(self, tmp_path):
-        out = tmp_path / "bf.out"
-        out.write_text("half a film")
-        proc = _StubExternal(never_exits=False, error=True)
-        proc.proc = None
-        with m.patch.object(pp, "OUT_FILE", str(out)):
-            proc.stop()
-        assert out.exists(), "the download was deleted by stopping"
 
     def test_subtitles_survive_a_stop(self, tmp_path):
         from blissflixx.player.subsproc import SubtitlesProcess
@@ -1176,7 +1164,7 @@ class TestDownloadsAreNeverDeleted:
         source = inspect.getsource(server.cleanup)
         parts = source.split('"""')
         body = parts[2] if len(parts) > 2 else source
-        for gone in ("rmtree", "OUT_FILE", "/tmp/torrent-stream", "/tmp/blissflixx"):
+        for gone in ("rmtree", "/tmp/torrent-stream", "/tmp/blissflixx"):
             assert gone not in body, gone
 
 
@@ -1186,7 +1174,7 @@ class TestAStoppedProcessIsGivenTheChanceToTidyUp:
     """
 
     def _stage(self):
-        stage = DlsrvProcess()  # concrete, and nothing is actually run
+        stage = VlcProcess()  # concrete, and nothing is actually run
         stage.proc = m.Mock(pid=1234)
         stage.proc.wait = m.Mock(return_value=0)
         return stage
@@ -1236,7 +1224,7 @@ class TestAStoppedProcessIsGivenTheChanceToTidyUp:
 
         for a stop the user asked for.
         """
-        stage = DlsrvProcess()
+        stage = VlcProcess()
         stage.proc = m.Mock(pid=os.getpid(), poll=lambda: None)
         stage.proc.wait = m.Mock(return_value=0)
 

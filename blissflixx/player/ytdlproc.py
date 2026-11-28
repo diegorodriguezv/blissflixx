@@ -5,7 +5,7 @@ import sys
 
 from ..paths import COOKIES_PATH
 from . import nodejs, ythelper
-from .processpipe import OUT_FILE, ExternalProcess, ProcessException
+from .processpipe import ExternalProcess, ProcessException
 
 #: What this stage asks yt-dlp to print, and the label it prints with each.
 #:
@@ -93,20 +93,16 @@ class YoutubeDlProcess(ExternalProcess):
         args = getattr(self, "args", None)
         if args:
             # Only once the source has answered: before that, "one stream" and
-            # "not live" would be guesses presented as readings. A site that is
-            # downloaded rather than resolved never answers those questions, and
-            # says so instead -- see the download flag.
-            base["download"] = args.get("outfile") == OUT_FILE
-            if not base["download"]:
-                base["split"] = bool(args.get("slave"))
-                base["live"] = bool(args.get("is_live"))
+            # "not live" would be guesses presented as readings.
+            base["split"] = bool(args.get("slave"))
+            base["live"] = bool(args.get("is_live"))
         return base
 
     def _get_cmd(self, args):
         self.args = args
         # A page that is not itself playable is exchanged for the media URL
-        # before anything else looks at it, so skip_download, the format choice
-        # and the URL handed to yt-dlp all agree about what is being played. See
+        # before anything else looks at it, so the format choice and the URL
+        # handed to yt-dlp agree about what is being played. See
         # ythelper.resolve().
         url = ythelper.resolve(self.url)
         cmd = [
@@ -158,8 +154,6 @@ class YoutubeDlProcess(ExternalProcess):
             "5",
             "--retries",
             "1",
-            "--output",
-            OUT_FILE,
         ]
 
         if os.path.isfile(COOKIES_PATH):
@@ -176,33 +170,28 @@ class YoutubeDlProcess(ExternalProcess):
             # box that has never needed this behaves exactly as it did.
             cmd += ["--cookies", COOKIES_PATH]
 
-        if ythelper.skip_download(url):
-            cmd.append("--simulate")
-            # Four labelled answers rather than one, because a source can be one
-            # stream or two.
-            #
-            # Above 360p YouTube serves picture and sound separately, and for
-            # some videos it has no muxed stream at all. VLC plays two inputs at
-            # once (--input-slave), and that is what makes 1080p reachable: the
-            # one-URL pipeline could only ever use a muxed stream. So the film's
-            # URL and the sound's URL, and whichever are real are used -- see
-            # _streams().
-            #
-            # Labelled rather than positional because yt-dlp writes warnings of
-            # its own between these lines, and %(url) is NA for a two-stream
-            # selection while the requested_formats pair are NA for a muxed one.
-            # The label says which line is which, so nothing has to be guessed
-            # from its shape.
-            for marker, template in _PRINTED:
-                cmd.append("--print")
-                cmd.append(marker + ":" + template)
+        # --simulate: only resolve the stream. The bytes are piped straight to
+        # the player; nothing is written to disk.
+        cmd.append("--simulate")
+        # Four labelled answers rather than one, because a source can be one
+        # stream or two.
+        #
+        # Above 360p YouTube serves picture and sound separately, and for some
+        # videos it has no muxed stream at all. VLC plays two inputs at once
+        # (--input-slave), and that is what makes 1080p reachable: the one-URL
+        # pipeline could only ever use a muxed stream. So the film's URL and the
+        # sound's URL, and whichever are real are used -- see _streams().
+        #
+        # Labelled rather than positional because yt-dlp writes warnings of its
+        # own between these lines, and %(url) is NA for a two-stream selection
+        # while the requested_formats pair are NA for a muxed one. The label
+        # says which line is which, so nothing has to be guessed from its shape.
+        for marker, template in _PRINTED:
+            cmd.append("--print")
+            cmd.append(marker + ":" + template)
 
         cmd.append("--format")
-        fmat = ythelper.get_format(url)
-        if fmat is not None:
-            cmd.append(fmat)
-        else:
-            cmd.append("best")
+        cmd.append(ythelper.get_format(url))
         cmd.append(url)
         return cmd
 
@@ -211,9 +200,6 @@ class YoutubeDlProcess(ExternalProcess):
         printed = {}
         while True:
             line = self._readline()
-            if line.startswith("[download] Destination:"):
-                self.args["outfile"] = OUT_FILE
-                return self.args
             if line.startswith("ERROR:"):
                 raise ProcessException(self._get_ytdl_err(line[7:]))
             marker, sep, value = line.partition(":")

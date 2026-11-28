@@ -76,24 +76,6 @@ VIMEO_URL = re.compile(
                         /?(?:[?&].*)?(?:[#].*)?$
                     """
 )
-ITV_URL = re.compile(r"https?://www\.itv\.com/(.+?)")
-OPENLOAD_URL = re.compile(
-    r"https?://(?:www\.)?(?:openload\.(?:co|io|link)|oload\.(?:tv|stream))/(?:f|embed)/(?P<id>[a-zA-Z0-9-_]+)"
-)
-
-
-DL_URLS = [
-    #  BBC_URL,
-    ITV_URL,
-    OPENLOAD_URL,
-]
-
-
-def skip_download(url):
-    for url_re in DL_URLS:
-        if url_re.match(url):
-            return False
-    return True
 
 
 def resolve(url):
@@ -188,14 +170,8 @@ def get_format(url):
         # protocol and the container gets the progressive MP4 instead, which is
         # a plain file on a CDN with no signature and no token.
         return "best[protocol=https][ext=mp4]"
-    elif skip_download(url):
-        # Everything else that is streamed straight to the player, YouTube and
-        # Vimeo included. It used to be "(mp4)" for those and a bare "best" for
-        # the rest; both meant "one URL", which was the pipeline's limit rather
-        # than the source's.
-        return _PAIRED
-    else:
-        # A source that is downloaded first. Its readiness is the first part
-        # landing, not the merge finishing, so it keeps asking for one muxed
-        # stream -- see YoutubeDlProcess._ready.
-        return None
+    # Everything else is streamed straight to the player, YouTube and Vimeo
+    # included. It used to be "(mp4)" for those and a bare "best" for the
+    # rest; both meant "one URL", which was the pipeline's limit rather than
+    # the source's.
+    return _PAIRED

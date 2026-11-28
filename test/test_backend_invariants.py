@@ -30,7 +30,6 @@ from blissflixx.player.backends import (
 from blissflixx.player.controller import PlaybackController
 
 HTTP_OUT = "http://127.0.0.1:9696/movie.mkv"
-FILE_OUT = "/tmp/blissflixx/bf.out"
 
 ALL_NAMES = sorted(BACKENDS)
 #: The backends the README is required to document.
@@ -233,11 +232,12 @@ class TestDefaultBackend:
         assert get_backend(DEFAULT_BACKEND) is not None
 
     def test_every_play_uses_the_default(self):
+        from blissflixx.player.localproc import LocalFileProcess
         from blissflixx.player.vlcproc import VlcProcess
 
         pl = PlaybackController()
-        assert isinstance(pl._player_stage(True, True), VlcProcess)
-        assert isinstance(pl._player_stage(False, False), VlcProcess)
+        pipe = pl.build("T", LocalFileProcess("/tmp/a.mkv"))
+        assert isinstance(pipe.procs[-1], VlcProcess)
 
 
 class TestConfigResolutionIsIndependent:
