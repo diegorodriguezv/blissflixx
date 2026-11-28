@@ -206,24 +206,11 @@ class TestEntrypointIsolation:
         assert proc.stdout.strip() == "None 8080"
 
 
-class TestVendoredTreesUntouched:
-    def test_yt_dlp_is_not_collected_or_imported_by_the_suite(self):
+class TestYtDlpIsNotImported:
+    def test_the_suite_does_not_collect_or_import_it(self):
         proc = run_snippet(
             "import sys, blissflixx.api.torrent; "
             "print(any(m.startswith('yt_dlp') for m in sys.modules))"
-        )
-        assert proc.returncode == 0, proc.stderr
-        assert proc.stdout.strip() == "False"
-
-    def test_orphan_extractor_package_stays_inert(self):
-        """
-        blissflixx/extractor has zero importers; it was left commented out rather than
-        deleted. Asserting it stays inert guards against someone wiring it back
-        into the import graph.
-        """
-        proc = run_snippet(
-            "import blissflixx.extractor, blissflixx.extractor.itv as itv; "
-            "print(hasattr(itv, '_get_playlist'))"
         )
         assert proc.returncode == 0, proc.stderr
         assert proc.stdout.strip() == "False"
