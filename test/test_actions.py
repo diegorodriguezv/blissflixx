@@ -22,7 +22,7 @@ PLAYBAR = REPO_ROOT / "html" / "tags" / "playbar.html"
 
 # Action names VLC's control() compares against. Parsed rather than grepped so
 # mpv property names cannot be mistaken for actions.
-from blissflixx.player.player import _Player
+from blissflixx.player.controller import PlaybackController
 from blissflixx.player.vlcproc import VlcProcess
 
 _control_source = textwrap.dedent(inspect.getsource(VlcProcess.control))
@@ -66,7 +66,7 @@ SERVER_ACTIONS = _actions_of(VlcProcess.control)
 # film is playing is not something the film can do anything about, so those two
 # have to live above the backend -- and an action answered there is just as
 # reachable as one answered in a backend, which is what these tests are about.
-PLAYER_ACTIONS = _actions_of(_Player.control)
+PLAYER_ACTIONS = _actions_of(PlaybackController.control)
 
 ALL_SERVER_ACTIONS = SERVER_ACTIONS | PLAYER_ACTIONS
 

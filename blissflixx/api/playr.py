@@ -3,7 +3,7 @@ import urllib.parse
 import cherrypy
 
 from ..chanutils.torrent import torrent_idx
-from ..player import Player
+from ..player import playback
 from . import playlists
 from .common import ApiError
 from .torrent import is_torrent_url
@@ -52,10 +52,10 @@ def _item_builder(item):
     sources = item.get("sources")
     obj = urllib.parse.urlparse(url)
     if obj.scheme == "file":
-        return lambda: Player.buildLocalFile(obj.path, title)
+        return lambda: playback.buildLocalFile(obj.path, title)
     if is_torrent_url(url):
-        return lambda: Player.buildTorrent(url, torrent_idx(url), title, subs)
-    return lambda: Player.buildYtdl(url, title, subs, sources)
+        return lambda: playback.buildTorrent(url, torrent_idx(url), title, subs)
+    return lambda: playback.buildYtdl(url, title, subs, sources)
 
 
 def _place_in_playlist(plid, itemnum, url):
@@ -91,11 +91,11 @@ def play(url=None, title=None, subs=None, plid=None, itemnum=None, sources=None)
     mirrors = _sources(url, sources)
     obj = urllib.parse.urlparse(url)
     if obj.scheme == "file":
-        Player.playLocalFile(obj.path, title, playlist, index)
+        playback.playLocalFile(obj.path, title, playlist, index)
     elif is_torrent_url(url):
-        Player.playTorrent(url, torrent_idx(url), title, subs, playlist, index)
+        playback.playTorrent(url, torrent_idx(url), title, subs, playlist, index)
     else:
-        Player.playYtdl(url, title, subs, playlist, index, mirrors)
+        playback.playYtdl(url, title, subs, playlist, index, mirrors)
 
 
 def add_subtitles(chosen=None, lang=None):
@@ -108,7 +108,7 @@ def add_subtitles(chosen=None, lang=None):
     if not chosen:
         raise ApiError("No subtitles were chosen")
     try:
-        Player.add_subtitles(chosen, lang)
+        playback.add_subtitles(chosen, lang)
     except RuntimeError as exc:
         raise ApiError(str(exc))
     return True
@@ -117,13 +117,13 @@ def add_subtitles(chosen=None, lang=None):
 def control(action=None):
     if action is None:
         raise ApiError("Action is undefined")
-    Player.control(action)
+    playback.control(action)
 
 
 def status():
-    return Player.status()
+    return playback.status()
 
 
 def debug():
     """Everything the panel shows: playback, source, player, machine."""
-    return Player.debug()
+    return playback.debug()

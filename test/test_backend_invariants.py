@@ -27,7 +27,7 @@ from blissflixx.player.backends import (
     get_backend,
     resolve_config,
 )
-from blissflixx.player.player import _Player
+from blissflixx.player.controller import PlaybackController
 
 HTTP_OUT = "http://127.0.0.1:9696/movie.mkv"
 FILE_OUT = "/tmp/blissflixx/bf.out"
@@ -235,7 +235,7 @@ class TestDefaultBackend:
     def test_every_play_uses_the_default(self):
         from blissflixx.player.vlcproc import VlcProcess
 
-        pl = _Player()
+        pl = PlaybackController()
         assert isinstance(pl._player_stage(True, True), VlcProcess)
         assert isinstance(pl._player_stage(False, False), VlcProcess)
 

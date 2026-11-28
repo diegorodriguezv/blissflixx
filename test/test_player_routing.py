@@ -4,7 +4,7 @@ Playback control, pipeline composition and the player loop.
 Three things are covered here that cannot be checked anywhere else without a
 Raspberry Pi:
 
-1. The pipeline _Player.play() assembles. That method decides which stages run,
+1. The pipeline PlaybackController.play() assembles. That method decides which stages run,
    and patching _start_thread stops its background loop from running, so the
    exact stage list can be asserted without any process being spawned.
 
@@ -30,7 +30,7 @@ import urllib.parse
 
 import pytest
 
-import blissflixx.player.player as player_module
+import blissflixx.player.controller as player_module
 from blissflixx.api import playr
 from blissflixx.player.dlsrvproc import DlsrvProcess
 from blissflixx.player.localproc import LocalFileProcess
@@ -41,11 +41,11 @@ from blissflixx.player.vlcproc import VlcProcess
 
 def build_pipe(title="T", src=None, subs=None, http=False, dlsrv=True):
     """
-    Run _Player.play() without letting its background thread start, and return
+    Run PlaybackController.play() without letting its background thread start, and return
     the ProcessPipe it queued.
     """
-    pl = player_module._Player()
-    with m.patch("blissflixx.player.player._start_thread", lambda *a, **k: m.Mock()):
+    pl = player_module.PlaybackController()
+    with m.patch("blissflixx.player.controller._start_thread", lambda *a, **k: m.Mock()):
         pl.play(
             title,
             src if src is not None else LocalFileProcess("/tmp/a.mkv"),
@@ -153,11 +153,11 @@ class TestPlayrRouting:
         local = m.Mock()
         torrent = m.Mock()
         ytdl = m.Mock()
-        with m.patch("blissflixx.player.player._start_thread", lambda *a, **k: m.Mock()):
+        with m.patch("blissflixx.player.controller._start_thread", lambda *a, **k: m.Mock()):
             with (
-                m.patch.object(player_module._Player, "playLocalFile", local),
-                m.patch.object(player_module._Player, "playTorrent", torrent),
-                m.patch.object(player_module._Player, "playYtdl", ytdl),
+                m.patch.object(player_module.PlaybackController, "playLocalFile", local),
+                m.patch.object(player_module.PlaybackController, "playTorrent", torrent),
+                m.patch.object(player_module.PlaybackController, "playYtdl", ytdl),
             ):
                 playr.play(url=url, title="T")
         return {
@@ -193,7 +193,7 @@ class TestPlayrRouting:
 
     def test_a_play_can_carry_the_channel_mirrors(self):
         ytdl = m.Mock()
-        with m.patch.object(player_module._Player, "playYtdl", ytdl):
+        with m.patch.object(player_module.PlaybackController, "playYtdl", ytdl):
             playr.play(url="http://a", title="T", sources=["http://b"])
         ytdl.assert_called_once_with(
             "http://a", "T", None, None, None, ["http://a", "http://b"]
@@ -213,8 +213,8 @@ class TestPlayrRouting:
         """
         settings.save("subtitles", {"lang": "spa"})
         settings._cache.clear()
-        with m.patch("blissflixx.player.player._start_thread", lambda *a, **k: m.Mock()):
-            with m.patch.object(player_module._Player, "playYtdl"):
+        with m.patch("blissflixx.player.controller._start_thread", lambda *a, **k: m.Mock()):
+            with m.patch.object(player_module.PlaybackController, "playYtdl"):
                 playr.play(url="https://x/v.mp4", title="T", subs={"lang": "fra"})
         settings._cache.clear()
         assert settings.load("subtitles") == {"lang": "spa"}
@@ -222,8 +222,8 @@ class TestPlayrRouting:
     def test_a_play_without_subtitles_leaves_the_global_alone(self, settings):
         settings.save("subtitles", {"lang": "spa"})
         settings._cache.clear()
-        with m.patch("blissflixx.player.player._start_thread", lambda *a, **k: m.Mock()):
-            with m.patch.object(player_module._Player, "playYtdl"):
+        with m.patch("blissflixx.player.controller._start_thread", lambda *a, **k: m.Mock()):
+            with m.patch.object(player_module.PlaybackController, "playYtdl"):
                 playr.play(url="https://x/v.mp4", title="T")
         settings._cache.clear()
         assert settings.load("subtitles") == {"lang": "spa"}
@@ -237,7 +237,7 @@ class TestControlRouting:
             playr.control()
 
     def test_action_is_forwarded_to_the_player(self):
-        with m.patch.object(player_module._Player, "control") as control:
+        with m.patch.object(player_module.PlaybackController, "control") as control:
             playr.control(action="pause")
         control.assert_called_once_with("pause")
 
@@ -253,7 +253,7 @@ class TestPlayDoesNotBlockTheCaller:
     """
 
     def _stalled_player(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl.main_thread = object()  # pretend the loop is already running
         return pl
 
@@ -292,7 +292,7 @@ class TestPlayDoesNotBlockTheCaller:
         Pinned because the old capacity was exactly the cost of one play, which
         is the arithmetic that made a single stall fatal.
         """
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         assert pl.msgq.maxsize > 2
 
     def test_a_refused_play_says_so_on_status(self, settings, monkeypatch):
@@ -324,7 +324,7 @@ class TestErrorBelongsToTheAttemptThatCausedIt:
     """
 
     def test_a_new_play_clears_the_previous_error(self, settings):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl.error = "main playlist: end of playlist, exiting"
         pl.main_thread = object()
 
@@ -337,7 +337,7 @@ class TestErrorBelongsToTheAttemptThatCausedIt:
         Clearing on acceptance is not the same as clearing forever: the pipe that
         actually runs can still fail, and then its error is what shows.
         """
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl.main_thread = object()
         pl.play("title", LocalFileProcess("/tmp/a.mkv"), http=True)
 
@@ -358,7 +358,7 @@ class TestTorrentSubtitles:
     """
 
     def test_the_online_stage_is_not_added(self):
-        pipe = player_module._Player().buildTorrent(
+        pipe = player_module.PlaybackController().buildTorrent(
             "magnet:?xt=urn:btih:" + "A" * 40,
             0,
             "Film",
@@ -368,7 +368,7 @@ class TestTorrentSubtitles:
         assert "subtitles" not in names
 
     def test_the_index_and_the_name_reach_the_torrent_stage(self):
-        pipe = player_module._Player().buildTorrent(
+        pipe = player_module.PlaybackController().buildTorrent(
             "magnet:?xt=urn:btih:" + "A" * 40,
             2,
             "Film",
@@ -383,7 +383,7 @@ class TestTorrentSubtitles:
         language. That used to be a search of OpenSubtitles on the way to the
         film; it is now nothing, because the search is metered and explicit.
         """
-        pipe = player_module._Player().buildTorrent(
+        pipe = player_module.PlaybackController().buildTorrent(
             "magnet:?xt=urn:btih:" + "A" * 40, 0, "Film", {"title": "Film"}
         )
         names = [p.name() for p in pipe.procs]
@@ -414,12 +414,12 @@ class TestStatus:
         Asserted on a fresh instance rather than the shared Player singleton,
         which other tests in this file leave holding state.
         """
-        assert player_module._Player().status()["State"] == (
+        assert player_module.PlaybackController().status()["State"] == (
             player_module.ST_NOT_RUNNING
         )
 
     def test_an_idle_player_is_not_waiting_and_has_no_count(self):
-        status = player_module._Player().status()
+        status = player_module.PlaybackController().status()
         assert status["Waiting"] is False
         assert status["Elapsed"] == 0
 
@@ -430,7 +430,7 @@ class TestStatus:
         them to move through, so they are hidden rather than left saying "Not
         playing a playlist" when pressed.
         """
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl.playlist = None
         assert pl.status()["Playlist"] is False
 
@@ -459,7 +459,7 @@ class TestStatus:
             def is_stopping(self):
                 return False
 
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl.play_pipe = _Pipe()
         pl.play_requested_at = time.time() - 12
 
@@ -522,7 +522,7 @@ class TestTheLoopSurvivesAFailedAction:
     """
 
     def test_a_stop_that_raises_does_not_end_the_loop(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         loop = threading.Thread(target=pl.start, daemon=True)
         loop.start()
 
@@ -548,7 +548,7 @@ class TestTheLoopSurvivesAFailedAction:
 
     def test_the_loop_keeps_going_after_a_failure(self):
         """Not just alive -- still functional, which is what the user needs."""
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         loop = threading.Thread(target=pl.start, daemon=True)
         loop.start()
 
@@ -650,7 +650,7 @@ class TestPlaylistRuns:
     """
 
     def test_a_film_that_runs_out_plays_the_next_one(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("one"), _builder("two"), _builder("three")]
 
         pl.playPipe(_FakePipe("one"), playlist, 0)
@@ -662,7 +662,7 @@ class TestPlaylistRuns:
         assert pl.index == 1
 
     def test_the_last_film_running_out_stops_there(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("only")]
 
         pl.playPipe(_FakePipe("only"), playlist, 0)
@@ -678,7 +678,7 @@ class TestPlaylistRuns:
         One dead item must not end a run, and moving past it silently is worse
         than not moving past it, so the title and the reason are kept.
         """
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("one"), _builder("two")]
 
         pl.playPipe(_FakePipe("one"), playlist, 0)
@@ -695,7 +695,7 @@ class TestPlaylistRuns:
         Nothing to move on to, so the failure is left where a plain failed play
         leaves it: on screen, with nothing playing.
         """
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("only")]
 
         pl.playPipe(_FakePipe("only"), playlist, 0)
@@ -713,7 +713,7 @@ class TestPlaylistRuns:
         goes with the film, so the stop that arrives afterwards has nothing left
         to advance.
         """
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("one"), _builder("two")]
 
         pl.playPipe(_FakePipe("one"), playlist, 0)
@@ -732,7 +732,7 @@ class TestPlaylistRuns:
         start anyway, because the queue was only cleared when a pipe stopped --
         so the button that says stop was followed by another film.
         """
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
 
         pl.playPipe(_FakePipe("first"))
         assert _playing(pl, "first")
@@ -749,7 +749,7 @@ class TestPlaylistRuns:
         given up and the next one begins, which is what makes it usable on a
         film that has stalled or is one nobody wants to watch.
         """
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("one"), _builder("two"), _builder("three")]
 
         pl.playPipe(_FakePipe("one"), playlist, 0)
@@ -763,7 +763,7 @@ class TestPlaylistRuns:
         assert pl.index == 1
 
     def test_prev_item_goes_back(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("one"), _builder("two"), _builder("three")]
 
         pl.playPipe(_FakePipe("three"), playlist, 2)
@@ -776,7 +776,7 @@ class TestPlaylistRuns:
         assert pl.index == 1
 
     def test_skipping_past_the_end_says_so_and_plays_nothing_else(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("one")]
 
         pl.playPipe(_FakePipe("one"), playlist, 0)
@@ -788,7 +788,7 @@ class TestPlaylistRuns:
         assert pl.play_pipe.title == "one", "the film playing must not be disturbed"
 
     def test_skipping_before_the_start_says_so(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("one"), _builder("two")]
 
         pl.playPipe(_FakePipe("one"), playlist, 0)
@@ -805,7 +805,7 @@ class TestPlaylistRuns:
         search is not part of a list. Saying so is the alternative to a button
         that does nothing and cannot be told from a broken one.
         """
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
 
         pl.playPipe(_FakePipe("single"))
         assert _playing(pl, "single")
@@ -821,7 +821,7 @@ class TestPlaylistRuns:
         playing at all, which is why a skip is reported separately -- otherwise
         the interface would report a stopped player while the next film ran.
         """
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("one"), _builder("two")]
 
         pl.playPipe(_FakePipe("one"), playlist, 0)
@@ -837,7 +837,7 @@ class TestPlaylistRuns:
         assert status["Title"] == "two"
 
     def test_asking_for_something_else_clears_the_notice(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         playlist = [_builder("one"), _builder("two")]
 
         pl.playPipe(_FakePipe("one"), playlist, 0)
@@ -936,11 +936,11 @@ class TestPlaylistContext:
         local = m.Mock()
         torrent = m.Mock()
         ytdl = m.Mock()
-        with m.patch("blissflixx.player.player._start_thread", lambda *a, **k: m.Mock()):
+        with m.patch("blissflixx.player.controller._start_thread", lambda *a, **k: m.Mock()):
             with (
-                m.patch.object(player_module._Player, "playLocalFile", local),
-                m.patch.object(player_module._Player, "playTorrent", torrent),
-                m.patch.object(player_module._Player, "playYtdl", ytdl),
+                m.patch.object(player_module.PlaybackController, "playLocalFile", local),
+                m.patch.object(player_module.PlaybackController, "playTorrent", torrent),
+                m.patch.object(player_module.PlaybackController, "playYtdl", ytdl),
             ):
                 playr.play(**kwargs)
         return local, torrent, ytdl
@@ -1034,7 +1034,7 @@ class TestTorrentRetryPolicy:
         return pipe
 
     def test_the_next_retry_waits_for_the_minimum_gap(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl._picture_after = lambda: None
         pipe = self._pipe(90)
         pl._torrent_retried_at = time.time()
@@ -1045,7 +1045,7 @@ class TestTorrentRetryPolicy:
         assert pl._torrent_retryable_stall(pipe) == 90
 
     def test_a_retry_inherits_the_activity_clock(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         proc = m.Mock()
         proc._moved_at = 123.0
         proc._started_at = 100.0

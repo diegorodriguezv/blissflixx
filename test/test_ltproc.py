@@ -17,7 +17,7 @@ import time
 import pytest
 
 from blissflixx.player import ltproc
-from blissflixx.player import player as player_module
+from blissflixx.player import controller as player_module
 from blissflixx.player.ltproc import (
     BT_SERVE,
     BT_SERVE_RETRY,

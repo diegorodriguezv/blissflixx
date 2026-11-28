@@ -15,7 +15,7 @@ import time
 
 import pytest
 
-import blissflixx.player.player as player_module
+import blissflixx.player.controller as player_module
 import blissflixx.playquality as playquality
 
 
@@ -84,7 +84,7 @@ class FakeCheck:
         pass
 
 
-class WatchedPlayer(player_module._Player):
+class WatchedPlayer(player_module.PlaybackController):
     """The real player with the thread-starting part replaced."""
 
     def __init__(self):
@@ -218,7 +218,7 @@ class TestTheFirstSource:
         sources = ["http://bad", "http://good", "http://unknown"]
         latest["http://bad"] = ("bad", time.time() - 60, 0)
         latest["http://good"] = ("ok", time.time() - 60, 5)
-        player = player_module._Player()
+        player = player_module.PlaybackController()
         pipe = player.buildYtdl("http://bad", "A Channel", None, sources)
         assert pipe.sources == ["http://good", "http://unknown", "http://bad"]
         assert pipe.source_index == 0
@@ -228,7 +228,7 @@ class TestTheFirstSource:
         sources = ["http://bad", "http://good"]
         latest["http://bad"] = ("bad", time.time() - 60, 0)
         latest["http://good"] = ("ok", time.time() - 60, 5)
-        player = player_module._Player()
+        player = player_module.PlaybackController()
         pipe = player.buildYtdl(
             "http://bad", "A Channel", None, sources, choose_first=False
         )

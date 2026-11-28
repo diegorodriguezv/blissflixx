@@ -20,7 +20,7 @@ import pytest
 
 import blissflixx.player.buffer as buffer
 import blissflixx.player.ltproc as ltproc
-import blissflixx.player.player as player_module
+import blissflixx.player.controller as player_module
 import blissflixx.player.processpipe as processpipe
 import blissflixx.player.vlcproc as vlcproc
 import blissflixx.player.ytdlproc as ytdlproc
@@ -61,7 +61,7 @@ class _Pipe:
 
 
 def _player(pipe, paused=False):
-    pl = player_module._Player()
+    pl = player_module.PlaybackController()
     pl.play_pipe = pipe
     pl.play_requested_at = time.time()
     pl.paused = paused
@@ -222,7 +222,7 @@ class TestThePendingPlay:
     """The bar should not go blank while the old pipe lets go of the display."""
 
     def test_a_clicked_play_is_shown_before_the_loop_starts_it(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl.pending = (object(), time.time() - 3, False)
         status = pl.status()
         assert status["State"] == player_module.ST_STARTING
@@ -230,12 +230,12 @@ class TestThePendingPlay:
         assert status["Elapsed"] >= 3
 
     def test_it_says_when_the_play_came_from_a_playlist(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl.pending = (object(), time.time(), True)
         assert pl.status()["Playlist"] is True
 
     def test_an_error_is_not_hidden_by_a_pending_play(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl.pending = (object(), time.time(), False)
         pl.error = "nope"
         status = pl.status()
@@ -243,7 +243,7 @@ class TestThePendingPlay:
         assert status["State"] == player_module.ST_NOT_RUNNING
 
     def test_starting_the_play_clears_it_and_keeps_the_click_time(self, monkeypatch):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pipe = _Pipe()
         pipe.start = lambda *args: None
         pl.pending = (pipe, 100.0, False)
@@ -253,7 +253,7 @@ class TestThePendingPlay:
         assert pl.play_requested_at == 100.0
 
     def test_queuing_a_play_announces_it_before_the_loop_runs(self, monkeypatch):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl.main_thread = object()
         pipe = _Pipe()
         sent = []
@@ -263,7 +263,7 @@ class TestThePendingPlay:
         assert sent
 
     def test_a_play_that_cannot_be_queued_does_not_stay_pending(self, monkeypatch):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         pl.main_thread = object()
 
         def full(*items):
@@ -497,7 +497,7 @@ class TestPlayerDebug:
         assert pl.status()["Live"] is False
 
     def test_without_a_pipe_it_still_answers(self):
-        pl = player_module._Player()
+        pl = player_module.PlaybackController()
         debug = pl.debug()
         assert debug["Playback"]["state"] == player_module.ST_NOT_RUNNING
         assert debug["Source"] is None
