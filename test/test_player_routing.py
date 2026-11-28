@@ -31,7 +31,7 @@ import urllib.parse
 import pytest
 
 import blissflixx.player.controller as player_module
-from blissflixx.api import playr
+from blissflixx.api import playback as playr
 from blissflixx.player.dlsrvproc import DlsrvProcess
 from blissflixx.player.localproc import LocalFileProcess
 from blissflixx.player.ltproc import LibtorrentProcess
@@ -1010,7 +1010,7 @@ class TestPlaylistContext:
         one place -- per item, so a list can mix a torrent and a video and each
         still gets its own stages.
         """
-        from blissflixx.api.playr import _item_builder
+        from blissflixx.api.playback import _item_builder
 
         local = _item_builder({"title": "a", "url": "file:///media/a.mkv"})()
         assert stages(local) == ["localfile", "vlc"]

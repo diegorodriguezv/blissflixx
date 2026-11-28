@@ -5,7 +5,7 @@
 # does network I/O and re-imports every installed channel. That produced two
 # hard circular imports, both of which broke the natural import order:
 #
-#   import blissflixx.player  -> the torrent stage -> blissflixx.api -> playr -> blissflixx.player
+#   import blissflixx.player  -> the torrent stage -> blissflixx.api -> playback -> blissflixx.player
 #   import blissflixx.channels.bfch_eztv -> blissflixx.api.torrent -> channels
 #                       -> InstalledChannels()
 #                         -> re-imports bfch_eztv while it is still executing

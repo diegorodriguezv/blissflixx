@@ -167,7 +167,12 @@ class TestModuleResolution:
         """
         import blissflixx.api as api_package
 
+        # The route key stays "playr" for every caller; the module it names is
+        # playback.
+        assert api_package.playback is blissflixx.api_modules["playr"]
         for name in blissflixx.api_modules:
+            if name == "playr":
+                continue
             assert getattr(api_package, name) is blissflixx.api_modules[name]
 
 

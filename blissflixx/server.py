@@ -66,9 +66,9 @@ import blissflixx.updater as updater
 # getattr dispatch below works.
 from blissflixx.api import (
     channels,
+    playback,
     playlink,
     playlists,
-    playr,
     subtitles,
     system,
     torrent,
@@ -80,7 +80,8 @@ from blissflixx.player.buffer import BUFFER_DIR
 api_modules = {
     "channels": channels,
     "playlink": playlink,
-    "playr": playr,
+    # The route is public and stays "playr"; the module says what it does.
+    "playr": playback,
     "playlists": playlists,
     "subtitles": subtitles,
     "system": system,

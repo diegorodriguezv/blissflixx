@@ -10,7 +10,7 @@ to eagerly import its submodules, one of which instantiated InstalledChannels()
 at import time and re-imported every installed channel. That produced two hard
 circular imports:
 
-    import blissflixx.player -> the torrent stage -> blissflixx.api -> playr -> blissflixx.player
+    import blissflixx.player -> the torrent stage -> blissflixx.api -> playback -> blissflixx.player
     import blissflixx.channels.bfch_eztv -> blissflixx.api.torrent -> channels
                          -> InstalledChannels() -> re-imports it while it is
                          still executing
@@ -68,7 +68,7 @@ class TestStandaloneImports:
         assert proc.returncode == 0, proc.stderr
 
     def test_api_playr_imports(self):
-        proc = run_snippet("import blissflixx.api.playr")
+        proc = run_snippet("import blissflixx.api.playback")
         assert proc.returncode == 0, proc.stderr
 
     @pytest.mark.parametrize(
@@ -269,7 +269,7 @@ class TestRetiredProcessModules:
     def test_live_playback_paths_are_still_present(self):
         """
         The rest of the player must be untouched by retiring those two. These
-        are the methods blissflixx/api/playr.py dispatches to: a file:// url goes to
+        are the methods blissflixx/api/playback.py dispatches to: a file:// url goes to
         playLocalFile, a torrent to playTorrent, everything else to playYtdl.
         Stopping is an action through control(), not a method of its own.
         """
