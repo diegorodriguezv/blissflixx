@@ -75,7 +75,7 @@ function makeWorld() {
   world.window = {
     setTimeout(fn) { const id = world.nextTimer++; world.timers.set(id, fn); return id; },
     clearTimeout(id) { world.timers.delete(id); },
-    // PlayerStore starts a one-second poll. Never fired here -- the sequences
+    // PlaybackStore starts a one-second poll. Never fired here -- the sequences
     // drive it through world.poll -- but the call has to exist.
     setInterval() { return 0; },
     clearInterval() {},
@@ -93,11 +93,11 @@ function makeWorld() {
     load(file) + `\n;return ${name};`
   )(world.riot, world.RiotControl, world.Utils, world.window);
 
-  const PlayerStore = compile('html/js/PlayerStore.js', 'PlayerStore');
+  const PlaybackStore = compile('html/js/PlaybackStore.js', 'PlaybackStore');
   const PowerStore = compile('html/js/PowerStore.js', 'PowerStore');
 
   // index.html's order: every store is built before the first addStore.
-  world.playerStore = new PlayerStore();
+  world.playerStore = new PlaybackStore();
   world.store = new PowerStore(world.playerStore);
   world.RiotControl.addStore(world.playerStore);
   world.RiotControl.addStore(world.store);

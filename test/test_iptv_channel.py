@@ -550,7 +550,7 @@ class TestTheClientChain:
 
     def test_the_store_sends_them(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        store = (root / "html" / "js" / "PlayerStore.js").read_text()
+        store = (root / "html" / "js" / "PlaybackStore.js").read_text()
         assert "args.sources = sources" in store
 
     def test_the_bar_can_say_which_source_is_being_tried(self):

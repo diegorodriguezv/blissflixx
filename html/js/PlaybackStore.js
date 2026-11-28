@@ -1,4 +1,4 @@
-function PlayerStore() {
+function PlaybackStore() {
   riot.observable(this)
   var self = this
   self.status = {}
@@ -70,3 +70,6 @@ function PlayerStore() {
     return self.status
   }
 }
+
+// One release: this store used to be called PlayerStore.
+var PlayerStore = PlaybackStore
