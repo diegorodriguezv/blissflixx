@@ -36,8 +36,7 @@ include = ["blissflixx*", "lib"]
 # Vendored trees are not ours to format.
 extend-exclude = '''
 /(
-    blissflixx/yt-dlp
-  | blissflixx/torrentparse
+    blissflixx/torrentparse\.py
   | virtualenv
   | oldplugins
 )/
@@ -46,11 +45,10 @@ extend-exclude = '''
 [tool.isort]
 profile = "black"
 known_first_party = ["blissflixx"]
-# isort must not walk into the vendored yt-dlp checkout, the dead torrentparse
-# package, or third-party plugins installed at runtime.
+# isort must not walk into the dead torrentparse module or third-party
+# plugins installed at runtime.
 extend_skip_glob = [
-    "blissflixx/yt-dlp/*",
-    "blissflixx/torrentparse/*",
+    "blissflixx/torrentparse.py",
     "virtualenv/*",
     "oldplugins/*",
     "plugins/*",
