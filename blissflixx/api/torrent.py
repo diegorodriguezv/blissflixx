@@ -4,7 +4,6 @@ import urllib.parse
 
 from ..chanutils import byte_size, file_name_in_path
 
-# from chanutils.torrent import showmore
 from ..playitem import FileItem, PlayItem, PlayItemList
 from .common import ApiError
 

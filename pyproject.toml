@@ -33,11 +33,10 @@ blissflixx-cec = "blissflixx.cec:main"
 include = ["blissflixx*", "lib"]
 
 [tool.black]
-# Vendored trees are not ours to format.
+# Trees that are not ours to format.
 extend-exclude = '''
 /(
-    blissflixx/torrentparse\.py
-  | virtualenv
+    virtualenv
   | oldplugins
 )/
 '''
@@ -45,10 +44,9 @@ extend-exclude = '''
 [tool.isort]
 profile = "black"
 known_first_party = ["blissflixx"]
-# isort must not walk into the dead torrentparse module or third-party
-# plugins installed at runtime.
+# isort must not walk into the virtualenv or third-party plugins installed
+# at runtime.
 extend_skip_glob = [
-    "blissflixx/torrentparse.py",
     "virtualenv/*",
     "oldplugins/*",
     "plugins/*",

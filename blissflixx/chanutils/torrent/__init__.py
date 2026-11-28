@@ -1,41 +1,13 @@
-import base64
-import re
+"""
+Torrent urls, as the interface and the player handle them.
+
+A row's url is a magnet or a .torrent link, and the index of a file inside the
+torrent travels as ``bf_torr_idx`` in the query. The file list itself is not
+parsed here: ``bt_serve.py`` fetches it from the swarm with libtorrent, which
+also works for magnets -- there is no .torrent file to parse in that case.
+"""
+
 import urllib.parse
-
-from ..chanutils import get
-
-hash_re = re.compile("xt=urn:btih:([A-Za-z0-9]+)")
-base32_re = re.compile("[A-Z2-7]{32}")
-valid_re = re.compile("[A-F0-9]{40}")
-
-torr_sites = ("torcache.net", "zoink.it")
-
-
-def torrent_from_hash(hashid):
-    path = "/torrent/" + hashid + ".torrent"
-    for site in torr_sites:
-        try:
-            r = get("http://" + site + path)
-            return r.content
-        except Exception:
-            pass
-    return None
-
-
-def magnet2torrent(link):
-    matches = hash_re.search(link)
-    if not matches or len(matches.groups()) != 1:
-        raise Exception("Unable to find magnet hash")
-    hashid = matches.group(1).upper()
-
-    # If hash is base32, convert it to base16
-    if len(hashid) == 32 and base32_re.search(hashid):
-        s = base64.b32decode(hashid)
-        hashid = base64.b16encode(s)
-    elif not (len(hashid) == 40 and valid_re.search(hashid)):
-        raise Exception("Invalid magnet hash")
-
-    return torrent_from_hash(hashid)
 
 
 def subtitle(size, seeds, peers):
