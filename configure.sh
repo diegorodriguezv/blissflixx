@@ -357,6 +357,22 @@ else
     fi
     stage "python virtual environment"
 
+    # The television's sound card, written down on the machine it was seen on.
+    #
+    # The player has a default card name that is right on a Pi 3 (vc4hdmi) and
+    # wrong on a Pi 4 or 5, where the ports are vc4hdmi0 and vc4hdmi1: the
+    # picture plays and the sound is missing, with nothing in the log naming a
+    # card. The card is detected here, while the television is usually on,
+    # rather than assumed at play time.
+    #
+    # Written only when the file is absent, and as the person the install is
+    # for, so an operator's own file is never overruled and this one is theirs
+    # to edit. No connected connector is not a failure: the player falls back
+    # to the card that is present when it starts.
+    sudo -u "$BF_USER" ./virtualenv/bin/python -m blissflixx.hardware audio-default ||
+        echo "  audio device: not recorded; the player will detect it"
+    stage "audio device"
+
     # Report what is actually usable. The binary is checked against VLC's
     # defaults; the ALSA and video output names are printed for
     # reference, because whether a card exists depends on the board and what

@@ -36,6 +36,7 @@ import cherrypy
 import requests
 
 from ..chanutils.languages import LANGUAGES
+from ..hardware import resolve_audio_device
 from ..settings import load
 from .processpipe import (
     _TERMINATE_GRACE,
@@ -718,7 +719,21 @@ class VlcProcess(ExternalProcess):
     @classmethod
     def from_settings(cls):
         """A VLC stage with data/settings/player-vlc merged over the defaults."""
-        return cls(dict(cls.defaults, **load(cls.SETTINGS_NAME)))
+        config = dict(cls.defaults, **load(cls.SETTINGS_NAME))
+        # The card in the file, or in the default, is not necessarily this
+        # machine's card: a settings file prepared on a Pi 4 names vc4hdmi0,
+        # and a Pi 3 has only vc4hdmi. Sound is the part that disappears
+        # silently when that is wrong, so the name is checked here, once, at
+        # the moment the stage is built -- after that the command is what was
+        # verified on a television.
+        configured = config["audio_device"]
+        config["audio_device"] = resolve_audio_device(configured)
+        if config["audio_device"] != configured:
+            cherrypy.log(
+                "audio_device %r names a card this machine does not have; using %r"
+                % (configured, config["audio_device"])
+            )
+        return cls(config)
 
     def _merge(self, config):
         """Overlay a settings dict on the defaults, logging unknown keys."""
