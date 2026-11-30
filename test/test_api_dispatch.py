@@ -176,6 +176,39 @@ class TestModuleResolution:
             assert getattr(api_package, name) is blissflixx.api_modules[name]
 
 
+class TestExtraQueryParameters:
+    """
+    CherryPy passes query parameters as keyword arguments to the handler, so a
+    stray one used to make the call itself raise TypeError -- answered with
+    CherryPy's HTML 404 page, not ours. The documented contract is `fn` plus a
+    `data` object; an extra parameter is ignored and the function answers with
+    a JSON error saying what is missing.
+    """
+
+    def test_the_documented_wrong_call_answers_in_json(self, api):
+        # README, "Driving it from a terminal": ?fn=control&action=stop
+        answer = api.default("playr", fn="control", action="stop")
+        assert "Action is undefined" in answer["error"]
+
+    def test_an_extra_parameter_is_ignored_and_the_data_still_arrives(
+        self, api, monkeypatch
+    ):
+        seen = []
+        monkeypatch.setattr(
+            blissflixx.api_modules["playr"],
+            "control",
+            lambda action=None: seen.append(action),
+        )
+
+        api.default("playr", fn="control", data='{"action": "pause"}', action="ignored")
+
+        assert seen == ["pause"]
+
+    def test_a_channels_parameter_outside_data_is_reported_not_served(self, api):
+        answer = api.default("channels", fn="feedlist", chid="bfch_eztv")
+        assert "Channel ID is missing" in answer["error"]
+
+
 class TestFunctionResolution:
     def test_unknown_function_is_404(self, api):
         resp, result = body(api, "channels", "no_such_function")
@@ -372,9 +405,7 @@ class TestTheVersionEndpoint:
 
         from blissflixx import paths
 
-        source = (
-            pathlib.Path(paths.HTML_PATH) / "pages" / "settings.html"
-        ).read_text()
+        source = (pathlib.Path(paths.HTML_PATH) / "pages" / "settings.html").read_text()
         assert "'versions'" in source, "the settings page never asks what build this is"
 
 
@@ -450,9 +481,7 @@ class TestWhatIsActuallyRunning:
 
         from blissflixx import paths
 
-        source = (
-            pathlib.Path(paths.HTML_PATH) / "pages" / "settings.html"
-        ).read_text()
+        source = (pathlib.Path(paths.HTML_PATH) / "pages" / "settings.html").read_text()
         assert "show={ stale }" in source, "nothing is shown when the two disagree"
 
 

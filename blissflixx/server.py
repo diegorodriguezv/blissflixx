@@ -515,7 +515,13 @@ class Api:
 
     @cherrypy.expose
     @cherrypy.tools.json_out()  # type: ignore
-    def default(self, modname, fn=None, data=None):
+    def default(self, modname, fn=None, data=None, **kwargs):
+        # Query parameters arrive here as keyword arguments. `fn` and
+        # `data` are the whole contract; anything else is a caller's
+        # mistake, and it must not make CherryPy answer with its own HTML
+        # 404 page. Ignoring the extra names lets the documented failure
+        # happen instead: the function is called without that argument and
+        # answers with a JSON error.
         if modname == "server":
             return self._server(fn, data)
         module = api_modules.get(modname)
