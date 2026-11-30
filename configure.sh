@@ -104,6 +104,17 @@ if [ "$(id -u)" != "0" ]; then
     exit 1
 fi
 
+# What this machine is, before anything is installed.
+#
+# Skipped for -uninstall: removal has to work on a machine that is no longer
+# supported, or never was, and the question does not apply to taking this
+# project's own files off it.
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$SCRIPT_DIR/configure_preflight.sh"
+if [ "$UNINSTALL" = 0 ]; then
+    preflight_gate || exit 1
+fi
+
 # The person this is being installed for.
 #
 # logname asks the terminal, and there is not always one: run through
