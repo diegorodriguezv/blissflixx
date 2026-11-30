@@ -1,12 +1,17 @@
 """
 Settings persistence.
 
-blissflixx.settings caches loaded values in a module-level dict and reads/writes JSON
-files under data/settings. The conftest fixture redirects that to a temporary
-directory, so these tests never touch a real install.
+blissflixx.settings caches loaded values in a module-level dict and reads/writes
+JSON files under data/settings. The file is the truth: the cache is checked
+against the file before it is used, load returns a copy, and saves are atomic.
+The conftest fixture redirects the directory to a temporary one, so these tests
+never touch a real install.
 """
 
 import json
+import stat
+
+import pytest
 
 from blissflixx import settings as settings_module
 
@@ -34,12 +39,89 @@ class TestLoad:
         path.write_text(json.dumps({"a": {"disabled": False}}))
         assert settings.load("channels") == {"a": {"disabled": False}}
 
-    def test_cache_avoids_rereading(self, settings, tmp_path):
+    def test_a_corrupt_file_reads_as_empty(self, settings, tmp_path):
+        path = tmp_path / "settings" / "channels"
+        path.write_text("{not json")
+        assert settings.load("channels") == {}
+        # A file fixed in place is read on the next load, not remembered as bad.
+        path.write_text('{"a": 1}')
+        assert settings.load("channels") == {"a": 1}
+
+
+class TestTheFileIsTheTruth:
+    """
+    An edit made outside this process -- configure.sh, or by hand -- is seen
+    without restarting the server. The cache is an optimisation, not the state.
+    """
+
+    def test_an_external_edit_is_seen(self, settings, tmp_path):
         settings.save("k", {"v": 1})
-        path = tmp_path / "settings" / "k"
-        path.unlink()
-        # Still served from cache even though the file is gone.
+        (tmp_path / "settings" / "k").write_text('{"v": 222}')
+        assert settings.load("k") == {"v": 222}
+
+    def test_an_external_deletion_is_seen(self, settings, tmp_path):
+        settings.save("k", {"v": 1})
+        (tmp_path / "settings" / "k").unlink()
+        assert settings.load("k") == {}
+
+    def test_a_save_updates_what_load_returns(self, settings):
+        settings.save("k", {"v": 1})
         assert settings.load("k") == {"v": 1}
+        settings.save("k", {"v": 2})
+        assert settings.load("k") == {"v": 2}
+
+
+class TestCopies:
+    """
+    A caller that mutates what it loaded is working on its own document. The
+    channel settings were the reason this matters: they are edited in place and
+    saved, and that must not edit what every other reader sees.
+    """
+
+    def test_load_returns_a_copy(self, settings):
+        settings.save("k", {"a": 1, "nested": {"b": 2}})
+        first = settings.load("k")
+        first["a"] = 9
+        first["nested"]["b"] = 9
+        assert settings.load("k") == {"a": 1, "nested": {"b": 2}}
+
+    def test_save_copies_what_it_is_given(self, settings):
+        data = {"a": 1}
+        settings.save("k", data)
+        data["a"] = 9
+        assert settings.load("k") == {"a": 1}
+
+
+class TestAtomicWrites:
+    def test_no_temporary_file_is_left_behind(self, settings, tmp_path):
+        settings.save("k", {"v": 1})
+        leftovers = [
+            p for p in (tmp_path / "settings").iterdir() if p.name.startswith(".")
+        ]
+        assert leftovers == []
+
+    def test_a_value_that_cannot_be_encoded_keeps_the_previous_file(
+        self, settings, tmp_path
+    ):
+        settings.save("k", {"v": 1})
+        with pytest.raises(TypeError):
+            settings.save("k", {"v": object()})
+        assert settings.load("k") == {"v": 1}
+        leftovers = [
+            p for p in (tmp_path / "settings").iterdir() if p.name.startswith(".")
+        ]
+        assert leftovers == []
+
+    def test_save_creates_the_directory(self, settings, tmp_path, monkeypatch):
+        target = tmp_path / "deep" / "dir"
+        monkeypatch.setattr(settings_module, "SETTINGS_PATH", str(target))
+        settings.save("k", {"v": 1})
+        assert (target / "k").exists()
+
+    def test_the_file_is_readable(self, settings, tmp_path):
+        settings.save("k", {"v": 1})
+        mode = stat.S_IMODE((tmp_path / "settings" / "k").stat().st_mode)
+        assert mode == 0o644
 
 
 class TestChannelSettingsUsage:
