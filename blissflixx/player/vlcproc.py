@@ -35,6 +35,7 @@ from queue import Empty, Queue
 import cherrypy
 import requests
 
+from ..chanutils.languages import LANGUAGES
 from ..settings import load
 from .processpipe import (
     _TERMINATE_GRACE,
@@ -586,6 +587,114 @@ def _is_echo(line):
     return len(text) > 1 and not _NUMBER_ALONE.match(text)
 
 
+
+#: Language names for the codes release filenames use. The settings list is the
+#: OpenSubtitles set; a file also says "swe", "kor", "nor", "kan" and the
+#: two-letter forms, and the overlay needs words rather than codes.
+_EXTRA_LANGUAGE_NAMES = {
+    "swe": "Swedish",
+    "nor": "Norwegian",
+    "kor": "Korean",
+    "kan": "Kannada",
+    "en": "English",
+    "es": "Spanish",
+    "fr": "French",
+    "de": "German",
+    "it": "Italian",
+    "pt": "Portuguese",
+    "nl": "Dutch",
+    "pl": "Polish",
+    "ru": "Russian",
+    "ar": "Arabic",
+    "zh": "Chinese",
+    "ja": "Japanese",
+    "sv": "Swedish",
+    "no": "Norwegian",
+    "ko": "Korean",
+    "kn": "Kannada",
+    "da": "Danish",
+    "fi": "Finnish",
+    "el": "Greek",
+    "hu": "Hungarian",
+    "bg": "Bulgarian",
+    "hr": "Croatian",
+    "mk": "Macedonian",
+    "sr": "Serbian",
+    "sl": "Slovenian",
+}
+
+_LANGUAGE_NAMES = {code: name for code, name in LANGUAGES}
+_LANGUAGE_NAMES.update(_EXTRA_LANGUAGE_NAMES)
+_LANGUAGE_BY_NAME = {name.lower(): name for name in _LANGUAGE_NAMES.values()}
+
+#: Words beside the language that describe the subtitle itself. Kept in the
+#: name; anything else in the filename is the video's name and is dropped.
+_QUALIFIERS = {
+    "sdh",
+    "hi",
+    "cc",
+    "forced",
+    "commentary",
+    "canadian",
+    "latin",
+    "american",
+    "european",
+    "brazilian",
+    "simplified",
+    "traditional",
+}
+
+#: One overlay line has room for this much name, no more.
+_MAX_SUBTITLE_NAME = 32
+
+
+def _subtitle_display_name(filename, video_stem=None):
+    """
+    A subtitle track's name, for the panel and the overlay.
+
+    Releases name a subtitle as the video's name plus a suffix
+    ("...anoXmous_eng.srt", "English(SDH).srt", "SDH.eng.HI.srt"), which is
+    several lines on a television when used as-is. The name is the language
+    when the filename names one, with the qualifier beside it; the video's
+    name is stripped first, and anything still unknown is trimmed.
+    """
+    stem = os.path.splitext(os.path.basename(filename or ""))[0].strip()
+    if not stem:
+        return "subtitle"
+    if video_stem and stem == video_stem:
+        return "default subtitle"
+
+    rest = stem
+    if video_stem and stem.startswith(video_stem):
+        rest = stem[len(video_stem) :].lstrip("._- ")
+
+    language = None
+    qualifiers = []
+    for token in re.split(r"[._\-\s()\[\]]+", rest):
+        if not token:
+            continue
+        low = token.lower()
+        if low in _LANGUAGE_NAMES:
+            language = language or _LANGUAGE_NAMES[low]
+        elif low in _LANGUAGE_BY_NAME:
+            language = language or _LANGUAGE_BY_NAME[low]
+        elif low in _QUALIFIERS:
+            qualifier = token.upper() if low in ("sdh", "hi", "cc") else token.title()
+            if qualifier not in qualifiers:
+                qualifiers.append(qualifier)
+
+    if language:
+        name = language
+        if qualifiers:
+            name += " (" + " ".join(qualifiers) + ")"
+    else:
+        name = re.sub(r"[._]+", " ", rest).strip() or "subtitle"
+
+    if len(name) > _MAX_SUBTITLE_NAME:
+        name = name[: _MAX_SUBTITLE_NAME - 1].rstrip() + "\u2026"
+    return name
+
+
 #: Output that means cvlc will not play this input.
 _ERROR_MARKERS = (
     "cannot open",
@@ -864,10 +973,15 @@ class VlcProcess(ExternalProcess):
         # Track id to language, from the listing the ids came from; the listing
         # is the only place a track's language appears.
         self._track_names = {}
-        # Track id to original filename for subtitles fetched from a torrent.
+        # Track id to a readable name for subtitles fetched from a torrent.
         # VLC names these generically ("Track 1"); this map replaces that with
-        # the source filename so the overlay and panel say what the file was.
+        # the language the file names so the overlay and panel can say it.
         self._torrent_subtitle_names = {}
+        #: Whether this play's torrent subtitles have been attached. Two things
+        #: can start the work (the discovery thread and the player's ready
+        #: hook); the second one must not add them all again.
+        self._subtitles_attached = False
+        self._subs_lock = threading.Lock()
         # The last real track that was showing, per interface verb. VLC's
         # "Disable" entry (-1) names nothing of its own, so a press that lands
         # on it has to reach back to this to say "[off] Track 1" rather than
@@ -1023,6 +1137,27 @@ class VlcProcess(ExternalProcess):
 
     def _add_torrent_subtitles(self):
         """
+        Attach this play's torrent subtitles once.
+
+        Two things can start the work: the discovery thread when the file
+        list arrives, and the player's ready hook when that list was already
+        there before it started (a cached listing). Whichever comes second
+        must not add everything again -- two files became four tracks that
+        way -- and the two can overlap, so the once-only flag is guarded by
+        a lock.
+        """
+        if not self._subs_lock.acquire(blocking=False):
+            return
+        try:
+            if self._subtitles_attached or not getattr(self, "_subtitles_wanted", None):
+                return
+            self._subtitles_attached = True
+            self._add_torrent_subtitles_locked()
+        finally:
+            self._subs_lock.release()
+
+    def _add_torrent_subtitles_locked(self):
+        """
         Fetch the subtitles that live inside the torrent, when they can be had,
         and hand them to the player.
 
@@ -1118,13 +1253,7 @@ class VlcProcess(ExternalProcess):
             new_tracks = [t for t in tracks if t not in baseline and t not in self._torrent_subtitle_names]
             if new_tracks:
                 track_id = new_tracks[-1]
-                sub_name = os.path.splitext(
-                    os.path.basename(wanted.get("name") or "subtitle")
-                )[0]
-                # If the subtitle filename matches the video filename, call it
-                # "default subtitle" since it's the release's own subtitle.
-                if video_stem and sub_name == video_stem:
-                    sub_name = "default subtitle"
+                sub_name = _subtitle_display_name(wanted.get("name"), video_stem)
                 self._torrent_subtitle_names[track_id] = sub_name
                 cherrypy.log("mapped track %d -> %s" % (track_id, self._torrent_subtitle_names[track_id]))
             if chosen is None and tracks:
@@ -1385,12 +1514,12 @@ class VlcProcess(ExternalProcess):
                     continue
                 title, language = _track_parts(line)
                 display_name = _track_display(title, language)
-                # For subtitle tracks, overlay the torrent filename if available.
-                orig_name = display_name
-                if kind == "subtitle" and track_id in getattr(self, "_torrent_subtitle_names", {}):
+                # For subtitle tracks, use the name derived from the torrent's
+                # file: the language, not the release filename.
+                if kind == "subtitle" and track_id in getattr(
+                    self, "_torrent_subtitle_names", {}
+                ):
                     display_name = self._torrent_subtitle_names[track_id]
-                    if orig_name and orig_name != display_name:
-                        display_name = display_name + " (" + orig_name + ")"
                 tracks.append(
                     {
                         "kind": kind,

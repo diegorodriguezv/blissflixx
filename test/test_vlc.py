@@ -2987,6 +2987,19 @@ class TestTheSubtitleInsideTheTorrent:
         assert proc.added == [str(tmp / "Film.eng.srt"), str(tmp / "Film.spa.srt")]
         assert proc.sent == ["strack 2"]
 
+    def test_a_second_start_does_not_add_them_again(self, monkeypatch, tmp_path):
+        """
+        Two things can start this: the discovery thread and the player's ready
+        hook when the file list was already cached. Both running made two files
+        into four tracks, and the ring offered each one twice. Whichever starts
+        second must be a no-op.
+        """
+        proc, tmp = self._proc(monkeypatch, tmp_path)
+        proc._add_torrent_subtitles()
+        proc._add_torrent_subtitles()
+        assert proc.added == [str(tmp / "Film.eng.srt")]
+        assert proc.sent == ["strack 2"]
+
     def test_a_failure_says_so_and_adds_nothing(self, monkeypatch, tmp_path):
         from blissflixx.player import vlcproc
 
@@ -3072,6 +3085,41 @@ class TestMuting:
 
         assert proc.sent == ["key key-vol-mute"] * 2, proc.sent
         assert proc.shown == [], proc.shown
+
+
+class TestTorrentSubtitleNames:
+    """
+    The name in the panel and the overlay is the language, not the release.
+
+    A television has one line for it; "...anoXmous_eng" wrapped to three.
+    """
+
+    GUNS = "The.Guns.of.Navarone.1961.1080p.BluRay.x264.anoXmous"
+
+    @pytest.mark.parametrize(
+        "filename, video_stem, expected",
+        [
+            (GUNS + "_eng.srt", GUNS, "English"),
+            (GUNS + "_swe.srt", GUNS, "Swedish"),
+            (GUNS + ".srt", GUNS, "default subtitle"),
+            ("English(SDH).srt", "Film.x", "English (SDH)"),
+            ("SDH.eng.HI.srt", "Film.x", "English (SDH HI)"),
+            ("Canadian.fre.srt", "Film.x", "French (Canadian)"),
+            ("Latin American.spa.srt", "Film.x", "Spanish (Latin American)"),
+            ("European.por.srt", "Film.x", "Portuguese (European)"),
+            ("pol.srt", "Film.x", "Polish"),
+            ("Subs/Film.eng.srt", None, "English"),
+        ],
+    )
+    def test_the_name_is_the_language(self, filename, video_stem, expected):
+        assert vlcproc._subtitle_display_name(filename, video_stem) == expected
+
+    def test_an_unknown_suffix_still_fits_one_line(self):
+        name = vlcproc._subtitle_display_name(
+            "A.very.long.and.unhelpful.subtitle.suffix.srt", "Film.x"
+        )
+        assert len(name) <= 32
+        assert name.endswith("\u2026")
 
 
 class TestSeveralChosenSubtitles:
