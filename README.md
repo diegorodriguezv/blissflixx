@@ -117,6 +117,17 @@ ignored:
 Print the options and exit. This works without `sudo`, so the list is available
 before installing anything.
 
+* `--check`
+
+Print what the machine is and what it can do: board, OS and architecture, RAM
+and the CMA pool, the HDMI/KMS connector, sound cards, CEC, free disk, the VLC
+version and the player configuration after `data/settings/player-vlc` is
+applied. It works without `sudo` and changes nothing, so it is the first thing
+to run on a new card -- or on a box whose picture did not appear. It exits
+non-zero only when the machine cannot run BlissFlixx (unsupported OS or
+architecture, or no display); a player that is not installed yet is reported,
+not failed.
+
 * `--no-boot`
 
 Install the dependencies but not the boot service. For a checkout you start by
@@ -137,13 +148,17 @@ Configure screen blanking:
   be validated on a fresh official desktop image.
 
 `-uninstall` removes the BlissFlixx blank-screen service but does not modify
-boot cmdline settings. The command executed by the service is `blank_screen.sh`
-in case you want to modify it. See `docs/phoenix.md` for background and TV
-sleep caveats.
+boot cmdline settings; it reports a `consoleblank=` it finds. The command
+executed by the service is `blank_screen.sh` in case you want to modify it. See
+`docs/phoenix.md` for background and TV sleep caveats.
 
 * `-uninstall`
 
-Remove the system service scripts installed by BlissFlixx.
+Remove the services and system files installed by BlissFlixx: the systemd
+units (including the optional blank-screen and rejoin ones), the polkit rule
+for the power buttons, the sudo grant and the restart helper. It does not run
+the install first and does not touch the checkout -- `data/`, settings,
+playlists and the virtualenv stay where they are -- nor the apt packages.
 
 * `-only`
 
