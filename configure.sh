@@ -56,7 +56,7 @@ Installs BlissFlixx's dependencies, Python environment and services.
   -blank         configure screen blanking
   -rejoin        install rejoin.service (Wi-Fi repair)
   -no-players    skip the player packages
-  -uninstall     remove the services BlissFlixx installed
+  -uninstall     remove the services and system files BlissFlixx installed
   -h, --help     show this help and exit
 EOF
 }
@@ -118,6 +118,28 @@ if [ "$UNINSTALL" = 0 ]; then
     preflight_display
     preflight_cma
     preflight_cec
+fi
+
+# Where the boot cmdline is, when there is one. Used by -blank to add
+# consoleblank= and by -uninstall to report that it is still there.
+bf_cmdline_file() {
+    if [ -f /boot/firmware/cmdline.txt ]; then
+        echo /boot/firmware/cmdline.txt
+    elif [ -f /boot/cmdline.txt ]; then
+        echo /boot/cmdline.txt
+    else
+        return 1
+    fi
+}
+
+# -uninstall is its own job: removing what was installed, not installing it
+# again and then removing it. This used to sit at the end of the script, after
+# the full install block, so the command that advertises removal spent half an
+# hour installing first.
+if [ "$UNINSTALL" = 1 ]; then
+    . "$SCRIPT_DIR/configure_uninstall.sh" || exit 1
+    bf_uninstall "$(bf_cmdline_file || true)" || exit 1
+    exit 0
 fi
 
 # The person this is being installed for.
@@ -615,18 +637,8 @@ _contents
 fi
 
 # Kernel console blanking for lite/console installs (cmdline: consoleblank=<secs>).
-# Kept separate from service removal: -uninstall removes BlissFlixx-owned service
-# files but does not modify boot cmdline.
-bf_cmdline_file() {
-    if [ -f /boot/firmware/cmdline.txt ]; then
-        echo /boot/firmware/cmdline.txt
-    elif [ -f /boot/cmdline.txt ]; then
-        echo /boot/cmdline.txt
-    else
-        return 1
-    fi
-}
-
+# Kept separate from service removal: -uninstall removes BlissFlixx-owned files
+# but does not modify boot cmdline (it reports consoleblank= instead).
 bf_set_consoleblank() {
     local secs="${1:-5}" file
     file="$(bf_cmdline_file)" || {
@@ -705,17 +717,4 @@ _contents
     systemctl daemon-reload
     systemctl --now enable rejoin.service
     stage "the wifi repair service"
-fi
-
-if [ "$UNINSTALL" = 1 ]; then
-    systemctl stop blankscreen.service
-    systemctl disable blankscreen.service
-    rm /etc/systemd/system/blankscreen.service
-    systemctl stop blissflixx.service
-    systemctl disable blissflixx.service
-    rm /etc/systemd/system/blissflixx.service
-    systemctl stop rejoin.service
-    systemctl disable rejoin.service
-    rm /etc/systemd/system/rejoin.service
-    systemctl daemon-reload
 fi
