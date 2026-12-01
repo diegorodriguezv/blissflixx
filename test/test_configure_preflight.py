@@ -40,8 +40,9 @@ ID_LIKE=debian
 """
 
 
-def _run(tmp_path, function, arch="armv7l", os_release=TRIXIE, model=None,
-         extra_env=None):
+def _run(
+    tmp_path, function, arch="armv7l", os_release=TRIXIE, model=None, extra_env=None
+):
     """Run one preflight function with a made-up machine."""
     bindir = tmp_path / "bin"
     bindir.mkdir(exist_ok=True)
@@ -84,17 +85,13 @@ def _gate(tmp_path, arch, os_release=TRIXIE, model=None):
 
 class TestSupportedMachine:
     def test_trixie_on_a_pi_3_is_accepted(self, tmp_path):
-        answer = _gate(
-            tmp_path, "armv7l", model="Raspberry Pi 3 Model B Rev 1.2"
-        )
+        answer = _gate(tmp_path, "armv7l", model="Raspberry Pi 3 Model B Rev 1.2")
         assert answer.returncode == 0, answer.stderr
         assert "Machine: Raspberry Pi 3 Model B Rev 1.2 (armv7l)" in answer.stdout
         assert "System:  Raspbian GNU/Linux 13 (trixie)" in answer.stdout
 
     def test_trixie_on_64_bit_is_accepted(self, tmp_path):
-        answer = _gate(
-            tmp_path, "aarch64", model="Raspberry Pi 4 Model B Rev 1.5"
-        )
+        answer = _gate(tmp_path, "aarch64", model="Raspberry Pi 4 Model B Rev 1.5")
         assert answer.returncode == 0, answer.stderr
         assert "Raspberry Pi 4 Model B Rev 1.5 (aarch64)" in answer.stdout
 
@@ -103,7 +100,7 @@ class TestSupportedMachine:
         answer = _gate(
             tmp_path,
             "armv7l",
-            os_release="PRETTY_NAME=\"Raspberry Pi OS\"\nVERSION_ID=\"13\"\n",
+            os_release='PRETTY_NAME="Raspberry Pi OS"\nVERSION_ID="13"\n',
         )
         assert answer.returncode == 0, answer.stderr
 
@@ -134,9 +131,7 @@ class TestRefusals:
         assert answer.returncode != 0
         assert "requires Raspberry Pi OS 13 (trixie)" in answer.stderr
 
-    def test_a_missing_os_release_is_not_mistaken_for_a_supported_one(
-        self, tmp_path
-    ):
+    def test_a_missing_os_release_is_not_mistaken_for_a_supported_one(self, tmp_path):
         answer = _gate(tmp_path, "armv7l", os_release=None)
         assert answer.returncode != 0
         assert "could not be read" in answer.stderr
@@ -174,9 +169,9 @@ class TestDevelopmentMachine:
 class TestTheInstallerUsesIt:
     def test_the_gate_is_sourced_and_called_before_installing(self):
         source = INSTALLER.read_text()
-        assert 'configure_preflight.sh' in source
+        assert "configure_preflight.sh" in source
         # -uninstall must not be gated; an install must be.
-        assert 'preflight_gate || exit 1' in source
+        assert "preflight_gate || exit 1" in source
         assert source.index("preflight_gate || exit 1") < source.index(
             "Updating package lists"
         )
@@ -193,15 +188,30 @@ PI3 = "Raspberry Pi 3 Model B Rev 1.2"
 PI5 = "Raspberry Pi 5 Model B Rev 1.0"
 
 
-def _tree(tmp_path, cma_kb=None, connectors=(), config="", cmdline="", cec=False):
+def _tree(
+    tmp_path,
+    cma_kb=None,
+    cma_free_kb=174500,
+    connectors=(),
+    config="",
+    cmdline="",
+    cec=False,
+    cards="",
+):
     """A fake /proc, /sys, /boot and /dev, as the checks read them."""
     root = tmp_path / "root"
     if cma_kb is not None:
         meminfo = root / "proc" / "meminfo"
         meminfo.parent.mkdir(parents=True, exist_ok=True)
         meminfo.write_text(
-            "MemTotal:         926764 kB\nCmaTotal:         %d kB\n" % cma_kb
+            "MemTotal:         926764 kB\n"
+            "CmaTotal:         %d kB\n"
+            "CmaFree:          %d kB\n" % (cma_kb, cma_free_kb)
         )
+    if cards:
+        asound = root / "proc" / "asound" / "cards"
+        asound.parent.mkdir(parents=True, exist_ok=True)
+        asound.write_text(cards)
     for port, state in connectors:
         status = root / ("sys/class/drm/card1-HDMI-A-%d/status" % port)
         status.parent.mkdir(parents=True, exist_ok=True)
@@ -228,9 +238,7 @@ def _advice(tmp_path, function, model=PI3, **tree):
 
 class TestDisplayAdvice:
     def test_a_connected_connector_is_named(self, tmp_path):
-        answer = _advice(
-            tmp_path, "preflight_display", connectors=[(1, "connected")]
-        )
+        answer = _advice(tmp_path, "preflight_display", connectors=[(1, "connected")])
         assert answer.returncode == 0
         assert "Display: HDMI-A-1 connected" in answer.stdout
         assert "dtoverlay" not in answer.stdout
@@ -328,6 +336,122 @@ class TestTheInstallerPrintsTheAdvice:
         gate = source.index("preflight_gate || exit 1")
         for function in ("preflight_display", "preflight_cma", "preflight_cec"):
             assert source.count(function) >= 1
-            assert gate < source.index(function) < source.index(
-                "Updating package lists"
+            assert (
+                gate < source.index(function) < source.index("Updating package lists")
             )
+
+
+CARDS = """\
+ 0 [vc4hdmi        ]: vc4-hdmi - vc4-hdmi
+                      vc4-hdmi
+ 1 [Headphones     ]: bcm2835 Headphones - bcm2835 Headphones
+                      bcm2835 Headphones
+"""
+
+
+def _fake_player(tmp_path):
+    """A player whose effective config and VLC version are known."""
+    vlc = tmp_path / "fakevlc"
+    vlc.write_text('#!/bin/sh\necho "VLC media player 9.9.9 Test"\n')
+    vlc.chmod(0o755)
+    python = tmp_path / "fakepython"
+    python.write_text(
+        "#!/bin/sh\n"
+        'echo "' + str(vlc) + '"\n'
+        "echo hdmi:CARD=vc4hdmi1,DEV=0\n"
+        "echo drm_vout\n"
+        "echo vc4\n"
+    )
+    python.chmod(0o755)
+    return python
+
+
+def _report(tmp_path, model=PI3, os_release=TRIXIE, venv=None, **tree):
+    python = venv if venv is not None else _fake_player(tmp_path)
+    root = _tree(tmp_path, **tree)
+    return _run(
+        tmp_path,
+        "preflight_report",
+        os_release=os_release,
+        model=model,
+        extra_env={
+            "PREFLIGHT_ROOT": str(root),
+            "PREFLIGHT_VENV_PYTHON": str(python),
+        },
+    )
+
+
+class TestTheReport:
+    def test_a_pi_3_report_names_every_fact(self, tmp_path):
+        answer = _report(
+            tmp_path,
+            cma_kb=262144,
+            connectors=[(1, "connected")],
+            cec=True,
+            cards=CARDS,
+        )
+        assert answer.returncode == 0, answer.stderr
+        assert "BlissFlixx hardware check" in answer.stdout
+        assert "Machine: Raspberry Pi 3 Model B Rev 1.2 (armv7l)" in answer.stdout
+        assert "Memory:  905 MB total, CMA 256 MB (170 MB free)" in answer.stdout
+        assert "Display: HDMI-A-1 connected" in answer.stdout
+        assert "Sound:   vc4hdmi, Headphones" in answer.stdout
+        assert "CEC: " in answer.stdout and "cec0 present" in answer.stdout
+        assert "Disk:    " in answer.stdout and " free at " in answer.stdout
+        assert "Player:  VLC media player 9.9.9 Test" in answer.stdout
+        assert "Audio:   hdmi:CARD=vc4hdmi1,DEV=0 (built-in defaults)" in answer.stdout
+        assert "Video:   drm_vout via vc4" in answer.stdout
+
+    def test_memory_without_a_cma_pool_says_just_memory(self, tmp_path):
+        answer = _report(tmp_path, cma_kb=0)
+        assert "Memory:  905 MB total\n" in answer.stdout
+
+    def test_a_small_pool_gets_its_advice_in_the_report(self, tmp_path):
+        answer = _report(tmp_path, cma_kb=65536)
+        assert "CMA: 64 MB" in answer.stdout
+        assert "cma=256M" in answer.stdout
+
+    def test_no_connector_makes_the_check_fail(self, tmp_path):
+        answer = _report(tmp_path, cma_kb=262144)
+        assert answer.returncode == 1
+        assert "no KMS HDMI connector" in answer.stdout
+
+    def test_an_unsupported_system_is_refused(self, tmp_path):
+        answer = _report(tmp_path, os_release=BOOKWORM)
+        assert answer.returncode == 1
+        assert "requires Raspberry Pi OS 13 (trixie)" in answer.stderr
+
+    def test_no_alsa_cards_is_said_rather_than_omitted(self, tmp_path):
+        answer = _report(tmp_path)
+        assert "Sound:   no ALSA cards" in answer.stdout
+
+    def test_an_uninstalled_player_is_reported_not_guessed(self, tmp_path):
+        answer = _report(tmp_path, venv=str(tmp_path / "no-such-python"))
+        assert "Player:  not installed yet" in answer.stdout
+        assert "Audio:" not in answer.stdout
+
+
+def _script(*args):
+    return subprocess.run(
+        ["bash", str(INSTALLER), *args],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+    )
+
+
+class TestTheCommand:
+    def test_check_runs_without_root_and_changes_nothing(self):
+        answer = _script("--check")
+        assert answer.returncode == 0, answer.stderr
+        assert "BlissFlixx hardware check" in answer.stdout
+        assert "must be run using sudo" not in answer.stdout
+        assert "Machine: x86_64 development machine" in answer.stdout
+
+    def test_check_refuses_to_share_the_command_line(self):
+        answer = _script("--check", "-uninstall")
+        assert answer.returncode == 2
+        assert "Use --check on its own" in answer.stderr
+
+    def test_the_help_lists_it(self):
+        assert "--check" in _script("--help").stdout

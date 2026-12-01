@@ -56,6 +56,7 @@ Installs BlissFlixx's dependencies, Python environment and services.
   -blank         configure screen blanking
   -rejoin        install rejoin.service (Wi-Fi repair)
   -no-players    skip the player packages
+  --check        print what this machine is and what it can do; changes nothing
   -uninstall     remove the services and system files BlissFlixx installed
   -h, --help     show this help and exit
 EOF
@@ -72,6 +73,7 @@ BLANK=0
 REJOIN=0
 UNINSTALL=0
 NO_PLAYERS=0
+CHECK=0
 
 for arg in "$@"
 do
@@ -83,6 +85,7 @@ do
         -rejoin) REJOIN=1 ;;
         -uninstall) UNINSTALL=1 ;;
         -no-players) NO_PLAYERS=1 ;;
+        -check|--check) CHECK=1 ;;
         -h|--help) usage; exit 0 ;;
         *)
             echo "Unknown option: $arg" 1>&2
@@ -98,6 +101,28 @@ if [ "$NO_BOOT" = 1 ] && [ "$BOOT" = 1 ]; then
     exit 2
 fi
 
+# --check answers a question and exits. Mixing it with an install option would
+# silently ignore that option, which is the failure mode this script's option
+# parsing exists to avoid.
+if [ "$CHECK" = 1 ] &&
+   { [ "$UNINSTALL" = 1 ] || [ "$BLANK" = 1 ] || [ "$REJOIN" = 1 ] ||
+     [ "$BOOT" = 1 ] || [ "$NO_BOOT" = 1 ] || [ "$ONLY" = 1 ] ||
+     [ "$NO_PLAYERS" = 1 ]; }; then
+    echo "Use --check on its own." 1>&2
+    exit 2
+fi
+
+# Where this script is, and the checks it shares with -check. Before the root
+# test: --check is a report, and reading /proc does not need to change the
+# machine.
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+. "$SCRIPT_DIR/configure_preflight.sh"
+
+if [ "$CHECK" = 1 ]; then
+    preflight_report
+    exit $?
+fi
+
 # Make sure only root can run our script
 if [ "$(id -u)" != "0" ]; then
     echo "This script must be run using sudo" 1>&1
@@ -109,8 +134,6 @@ fi
 # Skipped for -uninstall: removal has to work on a machine that is no longer
 # supported, or never was, and the question does not apply to taking this
 # project's own files off it.
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-. "$SCRIPT_DIR/configure_preflight.sh"
 if [ "$UNINSTALL" = 0 ]; then
     preflight_gate || exit 1
     # Advice, not gates: each prints only when something needs a person, and

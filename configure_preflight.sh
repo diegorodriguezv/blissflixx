@@ -32,6 +32,11 @@ PREFLIGHT_DRM=${PREFLIGHT_DRM:-$PREFLIGHT_ROOT/sys/class/drm}
 PREFLIGHT_BOOT_CONFIG=${PREFLIGHT_BOOT_CONFIG:-$PREFLIGHT_ROOT/boot/firmware/config.txt}
 PREFLIGHT_CMDLINE=${PREFLIGHT_CMDLINE:-$PREFLIGHT_ROOT/boot/firmware/cmdline.txt}
 PREFLIGHT_CEC=${PREFLIGHT_CEC:-$PREFLIGHT_ROOT/dev}
+PREFLIGHT_ASOUND_CARDS=${PREFLIGHT_ASOUND_CARDS:-$PREFLIGHT_ROOT/proc/asound/cards}
+
+#: The interpreter that can read the player's effective configuration. The
+#: checkout's environment when it exists; --check works without it and says so.
+PREFLIGHT_VENV_PYTHON=${PREFLIGHT_VENV_PYTHON:-./virtualenv/bin/python}
 
 #: The CMA pool the tested Pi 3s run with. Below this, the display can fail to
 #: allocate a plane while the disk is empty, which reads as a black screen.
@@ -81,7 +86,7 @@ preflight_display() {
     # Nothing is edited. config.txt belongs to the firmware, and a script that
     # rewrites it can leave a card that boots to nothing; the exact line is
     # printed instead.
-    local model overlay port state
+    local model overlay port state status
 
     model=$(preflight_model)
     [ -n "$model" ] || return 0
@@ -99,7 +104,7 @@ preflight_display() {
         "$PREFLIGHT_BOOT_CONFIG" 2>/dev/null; then
         echo "  Display: no HDMI connector, although vc4-kms-v3d is configured."
         echo "  Check dmesg for vc4 errors; the overlay does not need adding again."
-        return 0
+        return 1
     fi
 
     overlay="dtoverlay=vc4-kms-v3d"
@@ -110,6 +115,7 @@ preflight_display() {
     echo "  Add this line to $PREFLIGHT_BOOT_CONFIG and reboot:"
     echo ""
     echo "      $overlay"
+    return 1
 }
 
 preflight_cma() {
@@ -236,4 +242,120 @@ preflight_gate() {
         echo "  hardware. Only the Pi image is a supported release build."
     fi
     return 0
+}
+
+preflight_meminfo_kb() {
+    # One number from /proc/meminfo, in kB. Empty when the key is absent, which
+    # is how a kernel without CMA is told from a CMA of zero.
+    awk -v key="$1:" '$1 == key {print $2; exit}' "$PREFLIGHT_MEMINFO" 2>/dev/null
+}
+
+preflight_sound_cards() {
+    # The ALSA card ids, in card order, for the report. The player's own
+    # reading is hardware.py's; this is only what the machine has, and must not
+    # need the Python environment that --check is usually run before.
+    awk '
+        match($0, /\[[^]]*\]/) {
+            id = substr($0, RSTART + 1, RLENGTH - 2)
+            gsub(/[[:space:]]+$/, "", id)
+            printf "%s%s", sep, id
+            sep = ", "
+        }
+        END { if (sep) print "" }
+    ' "$PREFLIGHT_ASOUND_CARDS" 2>/dev/null
+}
+
+preflight_player() {
+    # The player as it will actually run: the binary, audio device and video
+    # output after data/settings/player-vlc is merged over the defaults. That
+    # merge lives in the application, so it is asked rather than reimplemented
+    # -- and if the environment is not installed yet, the report says that
+    # instead of guessing.
+    local python=$PREFLIGHT_VENV_PYTHON config version found source
+    local -a lines
+    local binary audio video module
+
+    if [ ! -x "$python" ]; then
+        echo "  Player:  not installed yet (./configure.sh installs it)"
+        return 0
+    fi
+
+    config=$("$python" -c '
+from blissflixx.player.vlcproc import VlcProcess
+proc = VlcProcess.from_settings()
+print(proc.opt("binary"))
+print(proc.opt("audio_device"))
+print(proc.opt("video_output"))
+print(proc.opt("video_output_module"))
+' 2>/dev/null)
+
+    if [ -z "$config" ]; then
+        echo "  Player:  the configuration could not be read; run ./configure.sh"
+        return 0
+    fi
+    mapfile -t lines <<< "$config"
+    binary=${lines[0]:-}
+    audio=${lines[1]:-}
+    video=${lines[2]:-}
+    module=${lines[3]:-}
+
+    found=""
+    if [ -n "$binary" ]; then
+        found=$(command -v "$binary" 2>/dev/null || true)
+    fi
+    if [ -n "$found" ]; then
+        version=$("$binary" --version 2>&1 | head -1)
+        echo "  Player:  ${version:-$binary}"
+    else
+        echo "  Player:  ${binary:-cvlc} not found"
+    fi
+
+    source="built-in defaults"
+    if [ -e data/settings/player-vlc ]; then
+        source="data/settings/player-vlc"
+    fi
+    if [ -n "$audio" ]; then
+        echo "  Audio:   $audio ($source)"
+    fi
+    if [ -n "$video" ]; then
+        echo "  Video:   $video via ${module:-?}"
+    fi
+}
+
+preflight_report() {
+    # Everything --check prints, and the return value a script can use: 1 when
+    # this machine is unsupported or has no display to render on, 0 otherwise.
+    # An uninstalled player is reported but is not a failure: --check exists to
+    # be run before the install.
+    local status=0 memtotal cma_total cma_free cards
+
+    echo "BlissFlixx hardware check"
+    preflight_gate || return 1
+
+    memtotal=$(preflight_meminfo_kb MemTotal)
+    if [ -n "$memtotal" ]; then
+        cma_total=$(preflight_meminfo_kb CmaTotal)
+        cma_free=$(preflight_meminfo_kb CmaFree)
+        if [ -n "$cma_total" ] && [ "$cma_total" -gt 0 ] 2>/dev/null; then
+            echo "  Memory:  $((memtotal / 1024)) MB total, CMA $((cma_total / 1024)) MB ($((cma_free / 1024)) MB free)"
+        else
+            echo "  Memory:  $((memtotal / 1024)) MB total"
+        fi
+    fi
+
+    preflight_display || status=1
+    preflight_cma
+
+    cards=$(preflight_sound_cards)
+    if [ -n "$cards" ]; then
+        echo "  Sound:   $cards"
+    else
+        echo "  Sound:   no ALSA cards"
+    fi
+
+    preflight_cec
+
+    echo "  Disk:    $(df -h . 2>/dev/null | awk 'NR==2 {print $4}') free at $(pwd)"
+    preflight_player
+    return "$status"
 }
