@@ -13,12 +13,29 @@
 # at a black screen or a traceback. The README's "Supported hardware" table is
 # the same list of reasons, written for a person.
 #
-# The two paths are variables because these checks have to be exercisable
+# The checks after the gate are advice rather than refusals: a missing KMS
+# overlay, a small CMA pool or no CEC adapter are things this script can name
+# and the person can fix, but not things it edits. The boot configuration is
+# the firmware's, and a script that rewrites it is a script that can strand a
+# card -- the same reason the node runtime is kept out of the system paths.
+#
+# The paths are variables because these checks have to be exercisable
 # somewhere other than the hardware they describe: the project has no Pi 4 or
-# Pi 5, so their os-release and device-tree files live in the tests as text.
+# Pi 5, so their os-release, device-tree and /sys files live in the tests as
+# text. PREFLIGHT_ROOT moves all of them for a whole tree.
 
-PREFLIGHT_OS_RELEASE=${PREFLIGHT_OS_RELEASE:-/etc/os-release}
-PREFLIGHT_MODEL=${PREFLIGHT_MODEL:-/proc/device-tree/model}
+PREFLIGHT_ROOT=${PREFLIGHT_ROOT:-}
+PREFLIGHT_OS_RELEASE=${PREFLIGHT_OS_RELEASE:-$PREFLIGHT_ROOT/etc/os-release}
+PREFLIGHT_MODEL=${PREFLIGHT_MODEL:-$PREFLIGHT_ROOT/proc/device-tree/model}
+PREFLIGHT_MEMINFO=${PREFLIGHT_MEMINFO:-$PREFLIGHT_ROOT/proc/meminfo}
+PREFLIGHT_DRM=${PREFLIGHT_DRM:-$PREFLIGHT_ROOT/sys/class/drm}
+PREFLIGHT_BOOT_CONFIG=${PREFLIGHT_BOOT_CONFIG:-$PREFLIGHT_ROOT/boot/firmware/config.txt}
+PREFLIGHT_CMDLINE=${PREFLIGHT_CMDLINE:-$PREFLIGHT_ROOT/boot/firmware/cmdline.txt}
+PREFLIGHT_CEC=${PREFLIGHT_CEC:-$PREFLIGHT_ROOT/dev}
+
+#: The CMA pool the tested Pi 3s run with. Below this, the display can fail to
+#: allocate a plane while the disk is empty, which reads as a black screen.
+PREFLIGHT_CMA_MIN_KB=262144
 
 preflight_field() {
     # One key from os-release, quotes removed. Returns 1 when the file or the
@@ -43,6 +60,109 @@ preflight_model() {
         model=$(tr -d '\0' < "$PREFLIGHT_MODEL")
     fi
     printf '%s\n' "$model"
+}
+
+preflight_pi5() {
+    # Pi 5 has its own overlay name. The 500 and CM5 are the same silicon and
+    # the same overlay.
+    printf '%s\n' "$1" |
+        grep -qiE "Raspberry Pi 5|Raspberry Pi 500|Compute Module 5"
+}
+
+preflight_display() {
+    # The television output, and what to do when there is none.
+    #
+    # The player renders through KMS (:0drm_vout), so no DRM connector is not a
+    # cosmetic problem: the install finishes and the screen stays blank. The
+    # connector exists while the vc4-kms-v3d overlay is loaded whether the TV is
+    # on or off, so its absence means the overlay is not there -- not that the
+    # TV is asleep.
+    #
+    # Nothing is edited. config.txt belongs to the firmware, and a script that
+    # rewrites it can leave a card that boots to nothing; the exact line is
+    # printed instead.
+    local model overlay port state
+
+    model=$(preflight_model)
+    [ -n "$model" ] || return 0
+
+    for status in "$PREFLIGHT_DRM"/card*-HDMI-A-*/status
+    do
+        [ -r "$status" ] || continue
+        port=$(basename "$(dirname "$status")")
+        state=$(cat "$status")
+        echo "  Display: ${port#*-} $state"
+        return 0
+    done
+
+    if grep -qE "^[[:space:]]*dtoverlay=vc4-kms-v3d(-pi5)?([,[:space:]]|$)" \
+        "$PREFLIGHT_BOOT_CONFIG" 2>/dev/null; then
+        echo "  Display: no HDMI connector, although vc4-kms-v3d is configured."
+        echo "  Check dmesg for vc4 errors; the overlay does not need adding again."
+        return 0
+    fi
+
+    overlay="dtoverlay=vc4-kms-v3d"
+    if preflight_pi5 "$model"; then
+        overlay="dtoverlay=vc4-kms-v3d-pi5"
+    fi
+    echo "  Display: no KMS HDMI connector found; the player needs one."
+    echo "  Add this line to $PREFLIGHT_BOOT_CONFIG and reboot:"
+    echo ""
+    echo "      $overlay"
+}
+
+preflight_cma() {
+    # The display's own memory pool, which is where a black screen usually
+    # starts. A play that cannot get a buffer says
+    #
+    #     Failed to allocate LBM entry: -28
+    #     Atomic commit failed: No space left on device
+    #
+    # which reads like a full disk and is not one. The tested Pi 3s run with
+    # 256 MB and 384 MB; below the smaller of those, say so while the person is
+    # still at the installer rather than at a blank television.
+    local model total
+
+    model=$(preflight_model)
+    [ -n "$model" ] || return 0
+
+    total=$(awk '/^CmaTotal:/ {print $2}' "$PREFLIGHT_MEMINFO" 2>/dev/null)
+    case "$total" in
+        ''|*[!0-9]*) return 0 ;;
+    esac
+    [ "$total" -lt "$PREFLIGHT_CMA_MIN_KB" ] || return 0
+
+    echo "  CMA: $((total / 1024)) MB; the tested Pi 3s reserve" \
+        "$((PREFLIGHT_CMA_MIN_KB / 1024)) MB or more."
+    if grep -qE "(^|[[:space:]])cma=" "$PREFLIGHT_CMDLINE" 2>/dev/null; then
+        echo "  cma= is already set in $PREFLIGHT_CMDLINE; check the size there."
+    else
+        echo "  A small pool fails as a black screen, not as a full disk. To raise it,"
+        echo "  append cma=256M to the single line in" \
+            "$PREFLIGHT_CMDLINE and reboot."
+    fi
+}
+
+preflight_cec() {
+    # Whether the TV remote has hardware to talk to. Informational: the CEC
+    # service is installed and enabled on every box, and stays off until
+    # data/settings/cec.json turns it on, because the unit has to be running
+    # before that file can be honoured. This line is for the person who wonders
+    # why the remote does nothing.
+    local device model
+
+    model=$(preflight_model)
+    [ -n "$model" ] || return 0
+
+    for device in "$PREFLIGHT_CEC"/cec*
+    do
+        if [ -e "$device" ]; then
+            echo "  CEC: $device present"
+            return 0
+        fi
+    done
+    echo "  CEC: no /dev/cec device; the TV remote (optional) cannot work here."
 }
 
 preflight_gate() {

@@ -113,6 +113,11 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 . "$SCRIPT_DIR/configure_preflight.sh"
 if [ "$UNINSTALL" = 0 ]; then
     preflight_gate || exit 1
+    # Advice, not gates: each prints only when something needs a person, and
+    # none of them edits the boot configuration.
+    preflight_display
+    preflight_cma
+    preflight_cec
 fi
 
 # The person this is being installed for.
