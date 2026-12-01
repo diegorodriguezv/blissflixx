@@ -436,3 +436,20 @@ class TestSubtitleContext:
             "The Pacific 2010 Complete Series", "Season 2/The Pacific Episode 09.mp4"
         )
         assert found["series"] == "The Pacific"
+
+    def test_a_film_in_a_collection_is_named_by_its_file(self):
+        found = subtitle_context(
+            "Disney Collection 1937-2008",
+            "Disney Collection 1937-2008/1941 - Dumbo.avi",
+        )
+        assert found == {"title": "Dumbo", "year": 1941}
+
+    def test_a_collection_title_is_not_offered_as_the_film(self):
+        # A file that says only which year it is leaves no title to give. The
+        # collection's name would send the search to the wrong film, so it is
+        # not used; the page has a title field and shows the file name.
+        found = subtitle_context(
+            "Disney Collection 1937-2008",
+            "Disney Collection 1937-2008/1941.avi",
+        )
+        assert found == {"year": 1941}

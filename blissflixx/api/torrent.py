@@ -194,12 +194,22 @@ def subtitle_context(pack_title, file_name):
         return context if context.get("series") else None
 
     context = {}
-    title = (
-        parsed.get("title")
-        or file_info.get("title")
-        or pack.get("title")
-        or folder.get("title")
-    )
+    if pack_kind == "movie_pack" and pack.get("pack"):
+        # The torrent is a collection of films: its name is the collection's,
+        # and a year in it can be a span ("Disney Collection 1937-2008"), so
+        # neither describes the file. A film row from a collection has to name
+        # itself; "1941 - Dumbo.avi" does, "Disney Collection 1937-2008" does
+        # not.
+        title = file_info.get("title")
+        year = file_info.get("year")
+    else:
+        title = (
+            parsed.get("title")
+            or file_info.get("title")
+            or pack.get("title")
+            or folder.get("title")
+        )
+        year = parsed.get("year") or folder.get("year")
     if title:
         context["title"] = title
     if year:

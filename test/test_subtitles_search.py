@@ -77,6 +77,48 @@ class TestOtherKinds:
         assert found["pack"] is True
 
 
+class TestAFilmInsideACollection:
+    """
+    A collection's file row names the torrent and the film in one string:
+
+        Disney Collection 1937-2008/1941 - Dumbo.avi
+
+    The folder used to decide the kind, and "Collection" made the file a
+    movie_pack -- which is not searched. The film itself was unreadable at the
+    same time, because its year comes first, so the title fell back to the
+    torrent's name: the search was for "Disney Collection", year 1941.
+    """
+
+    NAME = "Disney Collection 1937-2008/1941 - Dumbo.avi"
+    PACK = "Disney Collection 1937-2008"
+
+    def test_the_folder_does_not_make_the_file_a_pack(self):
+        found = _search_name(self.NAME)
+        assert found["kind"] == "movie"
+        assert found.get("pack") is not True
+        assert found["title"] == "Dumbo"
+        assert found["year"] == 1941
+
+    def test_the_context_from_a_file_row_agrees(self):
+        from blissflixx.api.torrent import subtitle_context
+
+        found = _search_name(self.NAME, subtitle_context(self.PACK, self.NAME))
+        assert (found["title"], found["year"]) == ("Dumbo", 1941)
+        assert found["kind"] == "movie"
+
+    def test_the_collection_row_itself_is_still_a_pack(self):
+        found = _search_name(self.PACK)
+        assert found["pack"] is True
+
+    def test_a_tv_file_inside_a_pack_keeps_its_episode(self):
+        found = _search_name(
+            "The Pacific (2010) Mp4 1080p/Season 1/Episode 09.mp4",
+            {"series": "The Pacific", "year": 2010, "season": 1, "episode": 9},
+        )
+        assert found["kind"] == "episode"
+        assert (found["season"], found["episode"]) == (1, 9)
+
+
 class TestWhatIsSentToOpenSubtitles:
     """
     The command is the search. An episode is identified by its series and its

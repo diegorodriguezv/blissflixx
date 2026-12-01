@@ -41,6 +41,17 @@ _CUT_RE = re.compile(
     r"\b(2160p|1080p|720p|480p|4k|uhd|bluray|bdrip|brrip|webrip|web[ -]?dl|hdtv|dvdrip|x264|x265|h\.?264|h\.?265|hevc|av1|10bit|remux|proper|repack)\b",
     re.IGNORECASE,
 )
+#: A file's extension, still attached when the name came from a file row
+#: ("1941 - Dumbo.avi") rather than a release title. Only containers this
+#: project plays: a title may legitimately end in something that looks like a
+#: suffix, and "Dr. Strangelove.1964" must keep its year.
+_MEDIA_EXT_RE = re.compile(r"\.(?:mkv|mp4|avi|m4v|mov|webm|ts|m2ts)$", re.IGNORECASE)
+#: A film inside a collection, named by year first: "1941 - Dumbo" or
+#: "(1941) Dumbo". The separator is required: without it "2001 A Space
+#: Odyssey" would lose its title, and "1937-2008" -- a span of years, common
+#: in collection folder names -- would become the film "2008".
+_YEAR_FIRST_RE = re.compile(r"^((?:19|20)\d\d)\s+[-–—:]\s+(.+)$")
+_YEAR_PAREN_RE = re.compile(r"^\(\s*((?:19|20)\d\d)\s*\)\s+(.+)$")
 
 
 def _norm_release_name(name):
@@ -74,7 +85,19 @@ def without_year(name):
 
 
 def movie_title_year(name):
+    # A file row's name still carries the container. Dropped before anything
+    # else, because the dots in it are otherwise read as word separators and
+    # the extension ends up in the title ("Dumbo avi").
+    name = _MEDIA_EXT_RE.sub("", name or "")
     name = name.replace(".", " ")
+    # Year-first names are how collection folders label their films. Checked
+    # before MOVIE_RE, whose greedy title would swallow the folder name.
+    for pattern in (_YEAR_PAREN_RE, _YEAR_FIRST_RE):
+        first = pattern.match(name)
+        if first:
+            title = _clean_title(first.group(2))
+            if title:
+                return {"title": title, "year": int(first.group(1))}
     m = MOVIE_RE.match(name)
     if m is None:
         return {"title": name}

@@ -59,6 +59,30 @@ class TestMovieTitleYear:
     def test_dots_become_spaces(self):
         assert movie_title_year("a.b.c")["title"] == "a b c"
 
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            # How a collection folder labels the films inside it.
+            ("1941 - Dumbo.avi", {"title": "Dumbo", "year": 1941}),
+            ("1941 - Dumbo", {"title": "Dumbo", "year": 1941}),
+            ("1941 – Dumbo.mkv", {"title": "Dumbo", "year": 1941}),
+            ("(1941) Dumbo.avi", {"title": "Dumbo", "year": 1941}),
+            ("1941 - Dumbo 1080p BluRay", {"title": "Dumbo", "year": 1941}),
+        ],
+    )
+    def test_a_year_first_name_still_gives_the_film_and_its_year(self, raw, expected):
+        assert movie_title_year(raw) == expected
+
+    def test_the_container_extension_is_not_part_of_the_title(self):
+        assert movie_title_year("Night.of.the.Living.Dead.mkv") == {
+            "title": "Night of the Living Dead"
+        }
+
+    def test_a_title_ending_in_a_year_keeps_that_year(self):
+        # Only known video extensions are stripped, or the year of a dotted
+        # title would be eaten as if it were one.
+        assert movie_title_year("Dr. Strangelove.1964")["year"] == 1964
+
 
 class TestSeriesSeasonEpisode:
     @pytest.mark.parametrize(
@@ -321,3 +345,14 @@ class TestTitleQuery:
 
     def test_a_year_that_is_the_title_is_not_repeated(self):
         assert title_query("1917") == {"title": "1917"}
+
+    def test_a_title_beginning_with_a_year_is_not_a_year_first_name(self):
+        # The year-first form needs a separator: without one this is a film
+        # called "2001 A Space Odyssey", not "A Space Odyssey" from 2001.
+        assert title_query("2001 A Space Odyssey") == {"title": "2001 A Space Odyssey"}
+
+    def test_a_film_inside_a_collection_is_itself(self):
+        assert title_query("Disney Collection 1937-2008/1941 - Dumbo.avi") == {
+            "title": "Dumbo",
+            "year": 1941,
+        }

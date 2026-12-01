@@ -6,6 +6,7 @@ import subprocess
 import cherrypy
 
 from ..chanutils.text import (
+    file_name_in_path,
     movie_title_year,
     release_kind,
     series_season_episode,
@@ -85,7 +86,16 @@ def _search_name(name, context=None):
     cepisode = _as_int(context.get("episode"))
     cimdb = context.get("imdb")
 
-    info = release_kind(name)
+    # A file row's name is a torrent path: "Disney Collection 1937-2008/1941 -
+    # Dumbo.avi". The folder names the torrent, not this release, and reading
+    # the path as a whole made a film inside a collection a movie_pack -- which
+    # is not searched, because a pack is not one subtitle target. The file is
+    # what this row is; the folder is still read separately for matching
+    # results. A season folder survives file_name_in_path, because it is the
+    # only thing that names the season of a bare "Episode 09.mp4".
+    release = file_name_in_path(name or "")
+
+    info = release_kind(release)
     kind = info.get("kind")
 
     # Only an episode number in the context says "this is an episode". A row in
@@ -166,7 +176,7 @@ def _search_name(name, context=None):
             found["imdb"] = cimdb
         return found
     # Fallback to legacy parsers.
-    series = series_season_episode(name)
+    series = series_season_episode(release)
     if "episode" in series:
         found = {
             "title": series["series"],
@@ -177,9 +187,9 @@ def _search_name(name, context=None):
         if cimdb:
             found["imdb"] = cimdb
         return found
-    parsed = movie_title_year(name)
+    parsed = movie_title_year(release)
     found = {
-        "title": parsed.get("title") or str(ctitle or name or ""),
+        "title": parsed.get("title") or str(ctitle or release or ""),
         "kind": "movie",
     }
     year = parsed.get("year")
