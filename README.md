@@ -660,11 +660,25 @@ a test that fails because of YouTube says nothing about yt-dlp.
 
 # Plugins
 
-Channels that are separate projects live in `plugins/`, which is not part of this
-repository -- they have their own histories and their own authors. `plugins.txt`
-lists them, `configure_py.sh` clones whatever from that list is missing, and the
-channel manager lists whatever it finds in `plugins/`. A fresh checkout is
-therefore the same installation as an established one.
+Channels that are separate projects live in their own repositories. They are
+not part of this one, and **nothing installs them automatically**: clone the
+plugin into `plugins/<name>`, install it, and restart. Each plugin's README has
+the exact commands; the XNXX channel
+(https://github.com/diegorodriguezv/bfch_xnxx) is the worked example.
+
+Phoenix installs plugins as distributions and finds them through the
+`blissflixx.channels` entry point. A clone that has not been installed is just a
+directory and is not loaded. There is no plugin manifest; `plugins/` is only the
+conventional place to keep the checkout, and the channel manager lists the
+installed channels.
+
+Plugins must import `blissflixx.chanutils` and `blissflixx.playitem`. The old
+`lib` package and the compatibility loader were removed in Phoenix; a plugin
+written for the old name needs that one change before it loads.
+
+The UPDATE button fast-forwards plugin checkouts. The editable install means a
+pull is enough unless the plugin changed its packaging or added a dependency;
+then follow its README again.
 
 # Updating
 

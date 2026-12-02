@@ -68,7 +68,7 @@ class TestYoutubeDl:
         run.sh used the virtualenv's -- which is why the two machines had
         different dependencies available and neither had all of them.
 
-        sys.executable cannot drift, because blissflixx.py refuses to start
+        sys.executable cannot drift, because the entry point refuses to start
         outside this checkout's virtualenv, so there is only one interpreter it
         could mean by the time this runs.
         """

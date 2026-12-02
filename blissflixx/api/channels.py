@@ -1,14 +1,9 @@
 import cherrypy
-import glob
 import importlib
 import importlib.metadata
-import importlib.util
-import os
 import pkgutil
 import re
 import shlex
-import shutil
-import sys
 import traceback
 from os import path
 from queue import Queue
@@ -21,11 +16,8 @@ from threading import Lock, Thread
 #: interface can put on screen.
 from ..chanutils.reddit import ArchiveBusy
 from ..chanutils.languages import LANGUAGES
-from ..paths import PLUGIN_PATH, ROOT_PATH
 from ..settings import load, save
 from .common import ApiError
-
-CHANID_GLOB = "bfch_*"
 
 #: The package the channels shipped with the application live in. Their ids are
 #: the last component of the package name, which is also what the settings file
@@ -36,8 +28,9 @@ CHANNEL_PACKAGE = "blissflixx.channels"
 CHANNEL_PREFIX = "bfch_"
 
 #: The entry-point group a channel distribution declares itself in. A plugin is
-#: a package of its own -- cloned into plugins/, installed into the virtualenv --
-#: and this is how the application finds it without knowing its directory.
+#: a package of its own, installed into the virtualenv; this is how the
+#: application finds it without knowing where the checkout lives. A clone that
+#: has not been installed is just a directory and is not loaded.
 CHANNEL_ENTRY_POINT_GROUP = "blissflixx.channels"
 
 
@@ -68,32 +61,6 @@ def _builtin_channel_module(chid):
 def _plugin_entry_points():
     """The channels installed as distributions of their own."""
     return importlib.metadata.entry_points().select(group=CHANNEL_ENTRY_POINT_GROUP)
-
-
-def _load_legacy_plugin(directory, chid):
-    """
-    Import an old-style plugin directory without putting it on sys.path.
-
-    Before entry points, plugins were cloned into plugins/ and imported by bare
-    name, which meant appending that directory to sys.path: a global,
-    process-wide side effect for one channel. Loading its file directly keeps an
-    installation that has not re-run the installer working for one release
-    without that. The module goes into sys.modules under its own name, so a
-    second load in the same process reuses it the way an import would.
-    """
-    spec = importlib.util.spec_from_file_location(
-        chid,
-        path.join(directory, "__init__.py"),
-        submodule_search_locations=[directory],
-    )
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[chid] = module
-    try:
-        spec.loader.exec_module(module)
-    except BaseException:
-        sys.modules.pop(chid, None)
-        raise
-    return module
 
 
 #: A channel's own website, taken out of its description.
@@ -183,8 +150,8 @@ class Channel:
         self.chid = chid
         self.module = module
         #: Where the channel lives: its images sit beside its code. Taken from
-        #: the module, so a built-in channel, an installed plugin and a legacy
-        #: plugin under plugins/ all work without a directory being passed in.
+        #: the module, so a built-in channel and an installed plugin both work
+        #: without a directory being passed in.
         self.cpath = path.dirname(path.abspath(module.__file__))
         name = module.name()
         desc = module.description()
@@ -460,28 +427,7 @@ class Channel:
 
 class InstalledChannels:
     def __init__(self):
-        self._backup_integrated_plugins("oldplugins")
         self._refresh()
-
-    # On june 2019 some community created plugins were integrated into the
-    # main branch of blissflixx. To avoid possible clashes these plugins,
-    # when found, are moved to a backup folder so that blissflixx uses the
-    # code in the main channels.
-    def _backup_integrated_plugins(self, folder):
-        plugins = [
-            "bfch_eztv",
-            "bfch_kickass_torrents",
-            "bfch_local_media",
-            "bfch_pirate_bay",
-            "bfch_yts_torrents",
-        ]
-        backup_folder = path.join(ROOT_PATH, folder)
-        for p in plugins:
-            plugin = path.join(PLUGIN_PATH, p)
-            if path.exists(plugin):
-                if not path.exists(backup_folder):
-                    os.mkdir(backup_folder)
-                shutil.move(plugin, backup_folder)
 
     def _refresh(self):
         channels = []
@@ -501,18 +447,6 @@ class InstalledChannels:
                 plugins[entry_point.name] = entry_point.load()
             except Exception:
                 print(f"Failed to load plugin {entry_point.name}")
-                traceback.print_exc()
-        # An installation that has not re-run the installer still has the
-        # old-style clone. Load it from its file rather than from sys.path, and
-        # only when no entry point already claimed it.
-        for directory in sorted(glob.glob(path.join(PLUGIN_PATH, CHANID_GLOB))):
-            chid = path.basename(directory)
-            if chid in plugins or not path.isfile(path.join(directory, "__init__.py")):
-                continue
-            try:
-                plugins[chid] = _load_legacy_plugin(directory, chid)
-            except Exception:
-                print(f"Failed to load plugin {directory}")
                 traceback.print_exc()
         for chid, module in plugins.items():
             if any(chan.chid == chid for chan in channels):

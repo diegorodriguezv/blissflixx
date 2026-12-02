@@ -79,48 +79,13 @@ if ! pip3 install --no-deps -e .; then
     exit 1
 fi
 
-# Channels that are separate projects.
+# Channels that are separate projects are not installed here.
 #
-# plugins/ is not in this repository, so a fresh checkout has none of them, and
-# the channel manager only lists what it finds. plugins.txt is the list, and
-# this is the step that makes a fresh install the same install as an
-# established one. Anything already there is left alone: it may have been
-# changed, and an update pulls those rather than reinstalling them.
-#
-# A clone that fails is reported and does not stop the script. One missing
-# channel is not a reason to leave the machine half installed with nothing
-# saying which half.
-if [ -f plugins.txt ]; then
-  # "|| [ -n \"$name\" ]" is not noise. read exits non-zero on a final line with
-  # no newline after it, and without the second test that line is dropped
-  # silently -- which is how this installed nothing at all the first time, on a
-  # manifest whose last entry happened to be the only one with a plugin in it.
-  while read -r name url || [ -n "$name" ]; do
-    case "$name" in
-      ""|\#*) continue ;;
-    esac
-    if [ -d "plugins/$name" ]; then
-      echo "  plugins/$name is already there"
-    elif git clone "$url" "plugins/$name"; then
-      echo "  installed plugins/$name"
-    else
-      echo "  WARNING: plugins/$name did not clone. That channel will be missing." 1>&2
-    fi
-    # A plugin that declares itself as a package is installed like any other
-    # distribution; the loader finds it through its entry point instead of
-    # putting plugins/ on sys.path. A clone made before plugins carried
-    # packaging is left alone: the loader still reads it for one release, and a
-    # later update can add the file.
-    if [ -f "plugins/$name/pyproject.toml" ]; then
-      if pip3 install --no-deps -e "plugins/$name"; then
-        echo "  plugins/$name installed as a package"
-      else
-        echo "  WARNING: plugins/$name could not be installed." 1>&2
-      fi
-    fi
-  done < plugins.txt
-fi
-
+# A plugin is its own checkout with its own history and its own author. The
+# person who wants it clones it and installs it themselves, following the
+# plugin's README; there is no manifest to keep in step, and this script does
+# not clone or install one. plugins/ is only the conventional place to put the
+# checkout.
 # Development dependencies (formatters, test runner). Not needed to run the
 # server. Pass --dev to include them, e.g.
 #   ./configure_py.sh --dev

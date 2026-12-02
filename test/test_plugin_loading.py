@@ -2,17 +2,11 @@
 Channels that are separate projects.
 
 They are installed as their own distributions and declare themselves in the
-``blissflixx.channels`` entry-point group. The application used to find them by
-scanning ``plugins/`` and appending that directory to ``sys.path`` -- a global
-side effect, and a bare-name import that could collide with anything else on the
-path.
-
-An installation that has not re-run the installer still has an old-style clone,
-so a directory no entry point claims is loaded from its file for one release,
-without touching ``sys.path``.
+``blissflixx.channels`` entry-point group. A clone in ``plugins/`` that has not
+been installed is just a directory: it is not loaded. The plugin's README has
+the `pip install` step.
 """
 
-import sys
 import types
 
 import pytest
@@ -53,7 +47,6 @@ class ExplodingEntryPoint:
 def sandbox(tmp_path, monkeypatch):
     """An installed-channels build with no built-ins and no real plugins."""
     monkeypatch.setattr(api_channels, "channel_ids", lambda paths: [])
-    monkeypatch.setattr(api_channels, "PLUGIN_PATH", str(tmp_path / "plugins"))
     monkeypatch.setattr(api_channels, "load", lambda name: {})
     monkeypatch.setattr(api_channels, "_plugin_entry_points", lambda: [])
     return tmp_path / "plugins"
@@ -105,60 +98,6 @@ class TestEntryPoints:
         channels = api_channels.InstalledChannels().getAll()
 
         assert [c.getId() for c in channels] == ["bfch_good"]
-
-
-class TestTheOldStyleClone:
-    def test_a_clone_without_an_entry_point_is_still_loaded(self, sandbox):
-        directory = sandbox / "bfch_old"
-        directory.mkdir(parents=True)
-        (directory / "icon.png").write_bytes(b"x")
-        (directory / "__init__.py").write_text(
-            "def name(): return 'Old'\n"
-            "def description(): return 'old style'\n"
-            "def image(): return 'icon.png'\n"
-        )
-
-        channels = api_channels.InstalledChannels().getAll()
-
-        assert [c.getId() for c in channels] == ["bfch_old"]
-
-    def test_loading_it_does_not_touch_sys_path(self, sandbox):
-        """
-        The whole reason for loading the file directly. Adding plugins/ to
-        sys.path is a process-wide change made for one channel, and it outlives
-        the load.
-        """
-        directory = sandbox / "bfch_old"
-        directory.mkdir(parents=True)
-        (directory / "icon.png").write_bytes(b"x")
-        (directory / "__init__.py").write_text(
-            "def name(): return 'Old'\n"
-            "def description(): return 'old style'\n"
-            "def image(): return 'icon.png'\n"
-        )
-        before = list(sys.path)
-
-        api_channels.InstalledChannels()
-
-        assert sys.path == before
-
-    def test_a_claimed_directory_is_not_loaded_twice(self, sandbox, monkeypatch):
-        directory = sandbox / "bfch_demo"
-        directory.mkdir(parents=True)
-        (directory / "icon.png").write_bytes(b"x")
-        (directory / "__init__.py").write_text("raise AssertionError('loaded twice')\n")
-        module = fake_module(directory)
-
-        monkeypatch.setattr(
-            api_channels,
-            "_plugin_entry_points",
-            lambda: [FakeEntryPoint("bfch_demo", module)],
-        )
-
-        channels = api_channels.InstalledChannels().getAll()
-
-        assert len(channels) == 1
-        assert channels[0].module is module
 
 
 class TestTheBuiltInsWin:

@@ -118,7 +118,7 @@ class YoutubeDlProcess(ExternalProcess):
             # interpreter won, so the two machines had different dependencies
             # and neither had all of them.
             #
-            # sys.executable cannot drift: blissflixx.py refuses to run outside
+            # sys.executable cannot drift: the entry point refuses to run outside
             # this checkout's virtualenv, so by the time this is reached there
             # is exactly one interpreter it could mean.
             sys.executable,

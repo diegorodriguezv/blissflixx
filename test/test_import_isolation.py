@@ -216,16 +216,6 @@ class TestYtDlpIsNotImported:
         assert proc.stdout.strip() == "False"
 
 
-class TestTheRenamedSingleton:
-    def test_the_old_name_still_points_at_it(self):
-        """One release: the singleton was called Player."""
-        proc = run_snippet(
-            "import blissflixx.player as p; print(p.Player is p.playback)"
-        )
-        assert proc.returncode == 0, proc.stderr
-        assert proc.stdout.strip() == "True"
-
-
 class TestRetiredProcessModules:
     """
     RtmpProcess and LivestreamerProcess were reachable only from wrappers that

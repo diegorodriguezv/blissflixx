@@ -1,7 +1,7 @@
 """
 API dispatch.
 
-blissflixx.py mounts a single CherryPy handler at /api and resolves the
+The server mounts a single CherryPy handler at /api and resolves the
 requested module and function by name. That indirection used to sit outside the
 try block, so an unknown module or function produced a 500 with a traceback
 instead of the intended 404. These tests pin the resolution rules.
@@ -106,7 +106,6 @@ class TestAChannelIsDescribedAsADesc:
         monkeypatch.setattr(
             api_channels, "_builtin_channel_module", lambda chid: module
         )
-        monkeypatch.setattr(api_channels, "PLUGIN_PATH", str(tmp_path / "plugins"))
         monkeypatch.setattr(api_channels, "load", lambda name: {})
         return api_channels.InstalledChannels()
 

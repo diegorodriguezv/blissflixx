@@ -49,9 +49,11 @@ document describes what is in it.
 
 ### Channels and downloads
 
-- Built-in channels are packages under `blissflixx/channels`; third-party
-  channels load from `plugins/` as before, with entry-point packages supported.
-  The legacy loader stays for this release.
+- Built-in channels are packages under `blissflixx/channels`. Third-party
+  channels are installed distributions found through the
+  `blissflixx.channels` entry point; a clone in `plugins/` is not loaded until
+  it is installed. Nothing installs plugins automatically: each plugin's README
+  has the clone, install and restart steps.
 - Channel settings — default feed, blocked words, subtitles and language — are
   per installation, never in the repository.
 - YouTube starts in about 17 seconds on the reference Pi 3 after the yt-dlp
@@ -79,9 +81,12 @@ document describes what is in it.
   older version has those packages purged by the installer.
 - `data/settings`, `data/playlists` and `data/downloads` keep their formats.
   New keys are added only when absent; an operator's file is never overruled.
-- One-release compatibility is kept for third-party plugins that import `lib…`:
-  `lib/`, the root `blissflixx.py`, `bin/cec_listener.py` and the legacy plugin
-  loader remain until the next release, then go.
+- **No compatibility alias.** `lib/`, the root `blissflixx.py`,
+  `bin/cec_listener.py`, the legacy plugin loader and the old player module
+  shim are gone. Plugins must import `blissflixx.chanutils` /
+  `blissflixx.playitem`; a clone must be installed
+  (`pip install --no-deps -e plugins/<name>`) before the channel manager lists
+  it.
 
 ## Upgrading
 
@@ -113,9 +118,11 @@ new checkout, then run `sudo ./configure.sh`.
 
 What survives: `data/settings` (channels, subtitles, `player-vlc`, `cec.json`,
 system title and quality), `data/playlists`, `data/downloads`, and third-party
-channels in `plugins/`. What is rebuilt: the virtualenv, the node runtime, and
-the service units. The old `lib/yt-dlp` checkout, if present, is not read and
-can be deleted.
+plugin checkouts in `plugins/`. What is rebuilt: the virtualenv, the node
+runtime, and the service units. Plugin checkouts are **not loaded until they are
+installed** — reinstall each one from its README
+(`pip install --no-deps -e plugins/<name>`). The old `lib/yt-dlp` checkout, if
+present, is not read and can be deleted.
 
 ### From Bookworm
 
