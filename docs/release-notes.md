@@ -134,9 +134,9 @@ old image plus its backup of `data/`.
 | Board | Status | Notes |
 |---|---|---|
 | Pi 3B / 3B+ / 3A+ / CM3 | **Supported — reference** | Both 32-bit and 64-bit images tested |
-| Pi 4B / Pi 400 / CM4 | **Supported** | H.264 hardware decode; HDMI audio `vc4hdmi0` / `vc4hdmi1` |
+| Pi 4B / Pi 400 / CM4 | **Supported** | H.264 hardware decode; HDMI audio `vc4hdmi0` / `vc4hdmi1`. Not yet verified by the project |
 | Pi 5 / Pi 500 / CM5 | **Supported with caveats** | No H.264 hardware decoder (software decode; HEVC is hardware); HDMI audio `vc4hdmi0` / `vc4hdmi1`; CEC may need the right port. Not yet verified by the project |
-| Zero 2 W | **Runs, but marginal** | Pi 3-class SoC, 512 MB: 32-bit Lite image, expect 720p |
+| Zero 2 W | **Runs, but marginal** | Pi 3-class SoC, 512 MB: 32-bit Lite image, expect 720p. Not yet verified by the project |
 | Pi 2B | **Not supported** | Installs, but is below the Pi 3 minimum |
 | Pi 1 / Zero / Zero W / WH / CM1 | **Not supported** | ARMv6: no Python or Node builds, 1080p impossible |
 | Bookworm / legacy images | **Not supported** | Requires Trixie 13 |

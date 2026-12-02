@@ -60,9 +60,9 @@ BlissFlixx runs on **Raspberry Pi OS 13 (Trixie)**, desktop or lite.
 | Board | Status | Notes |
 |---|---|---|
 | Pi 3B / 3B+ / 3A+ / CM3 | **Supported — reference** | Both the 32-bit and 64-bit images are tested |
-| Pi 4B / Pi 400 / CM4 | **Supported** | H.264 hardware decode; HDMI audio is `vc4hdmi0` / `vc4hdmi1` |
+| Pi 4B / Pi 400 / CM4 | **Supported** | H.264 hardware decode; HDMI audio is `vc4hdmi0` / `vc4hdmi1`. Not yet verified by the project |
 | Pi 5 / Pi 500 / CM5 | **Supported with caveats** | No H.264 hardware decoder (software decode; HEVC is hardware); HDMI audio is `vc4hdmi0` / `vc4hdmi1`; CEC may need the right port. Not yet verified by the project |
-| Zero 2 W | **Runs, but marginal** | Pi 3-class SoC with 512 MB RAM: the 32-bit Lite image, and expect 720p rather than 1080p |
+| Zero 2 W | **Runs, but marginal** | Pi 3-class SoC with 512 MB RAM: the 32-bit Lite image, and expect 720p rather than 1080p. Not yet verified by the project |
 | Pi 2B | **Not supported** | Installs, but is below the Pi 3 minimum and slower |
 | Pi 1 / Zero / Zero W / WH / CM1 | **Not supported** | ARMv6: the Python packages and Node have no builds, and 1080p is not possible |
 | Bookworm / Legacy images | **Not supported** | The project requires Trixie 13 |
