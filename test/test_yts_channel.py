@@ -125,3 +125,135 @@ class TestTheQualityCeiling:
         save("system", {"max_height": 480})
         item = yts._extract(self._payload(["720p", "1080p"])).to_dict()[0]
         assert item["url"].startswith("https://yts.example/720p")
+
+
+def movie(title, language="en", seeds=10, movie_id=None, imdb="tt1234567"):
+    return {
+        "id": movie_id or title,
+        "title_long": title,
+        "medium_cover_image": "https://img.yts.lt/assets/images/movies/x/medium-cover.jpg",
+        "rating": "7.0",
+        "imdb_code": imdb,
+        "language": language,
+        "torrents": [torrent("1080p", 1500, seeds=seeds)],
+    }
+
+
+class TestLanguage:
+    """
+    YTS has a language menu on its website but no language parameter in its
+    API. The channel offers the option and filters the pages it reads.
+    """
+
+    def test_the_channel_offers_the_language_menu(self):
+        schema = yts.config()["language"]
+        values = [choice["value"] for choice in schema["choices"]]
+        assert values[:3] == ["", "en", "foreign"]
+        assert "fr" in values and "ja" in values
+
+    def test_only_the_chosen_language_survives(self):
+        payload = {
+            "data": {
+                "movies": [
+                    movie("English", "en", seeds=30),
+                    movie("French", "fr", seeds=20),
+                    movie("Japanese", "ja", seeds=10),
+                ]
+            }
+        }
+        rows = yts._extract(payload, "fr").to_dict()
+        assert [row["title"] for row in rows] == ["French"]
+
+    def test_foreign_is_everything_that_is_not_english(self):
+        payload = {
+            "data": {
+                "movies": [
+                    movie("English", "en"),
+                    movie("French", "fr"),
+                    movie("Japanese", "ja"),
+                ]
+            }
+        }
+        titles = [row["title"] for row in yts._extract(payload, "foreign").to_dict()]
+        assert titles == ["French", "Japanese"]
+
+    def test_a_language_feed_reads_more_than_one_page(self, monkeypatch):
+        calls = []
+
+        def fake(url, **kwargs):
+            page = int(url.split("page=")[-1]) if "page=" in url else 1
+            calls.append(page)
+            return {
+                "data": {
+                    "movies": [
+                        movie("English %d" % page, "en"),
+                        movie("French %d" % page, "fr", movie_id="fr%d" % page),
+                    ]
+                }
+            }
+
+        monkeypatch.setattr(yts, "get_json", fake)
+        rows = yts.feed(0, {"language": "fr"}).to_dict()
+        assert len(calls) == yts._LANGUAGE_PAGES_DEFAULT
+        assert [row["title"] for row in rows] == [
+            "French %d" % page for page in range(1, len(calls) + 1)
+        ]
+
+    def test_without_a_language_the_feed_is_one_request(self, monkeypatch):
+        calls = []
+
+        def fake(url, **kwargs):
+            calls.append(url)
+            return {"data": {"movies": [movie("A", "en")]}}
+
+        monkeypatch.setattr(yts, "get_json", fake)
+        rows = yts.feed(0).to_dict()
+        assert len(calls) == 1
+        assert "page=" not in calls[0]
+        assert [row["title"] for row in rows] == ["A"]
+
+    def test_a_search_filters_the_same_way(self, monkeypatch):
+        def fake(url, **kwargs):
+            return {
+                "data": {
+                    "movies": [
+                        movie("The Remake", "en"),
+                        movie("Le Remake", "fr"),
+                    ]
+                }
+            }
+
+        monkeypatch.setattr(yts, "get_json", fake)
+        rows = yts.search("remake", {"language": "fr"}).to_dict()
+        assert [row["title"] for row in rows] == ["Le Remake"]
+
+    def test_a_movie_repeated_on_two_pages_is_one_row(self, monkeypatch):
+        def fake(url, **kwargs):
+            return {"data": {"movies": [movie("Same", "fr", movie_id=7)]}}
+
+        monkeypatch.setattr(yts, "get_json", fake)
+        rows = yts.feed(0, {"language": "fr"}).to_dict()
+        assert [row["title"] for row in rows] == ["Same"]
+
+    def test_a_language_feed_is_still_one_screen_of_rows(self, monkeypatch):
+        page = {"n": 0}
+
+        def fake(url, **kwargs):
+            page["n"] += 1
+            return {
+                "data": {
+                    "movies": [
+                        movie(
+                            "Film %d-%d" % (page["n"], i),
+                            "en",
+                            seeds=i,
+                            movie_id="%d-%d" % (page["n"], i),
+                        )
+                        for i in range(50)
+                    ]
+                }
+            }
+
+        monkeypatch.setattr(yts, "get_json", fake)
+        rows = yts.feed(0, {"language": "en"}).to_dict()
+        assert len(rows) == yts._MAX_ROWS

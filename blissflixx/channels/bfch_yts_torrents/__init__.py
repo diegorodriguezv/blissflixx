@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 from blissflixx import quality
 from blissflixx.api.torrent import TorrentPlayItem
 from blissflixx.chanutils import get_json, movie_title_year
@@ -5,6 +7,47 @@ from blissflixx.chanutils.torrent import subtitle
 from blissflixx.playitem import PlayItemList
 
 _SEARCH_URL = "https://yts.lt/api/v2/list_movies.json"
+
+#: The language choices, in the order the website's own menu lists the common
+#: ones. "foreign" is everything that is not English, which is how YTS names
+#: that half of its catalogue. The API has no language parameter, so these are
+#: filters over the pages this channel reads; see _LANGUAGE_PAGES.
+_LANGUAGES = [
+    ("", "All languages"),
+    ("en", "English"),
+    ("foreign", "Foreign (not English)"),
+    ("fr", "French"),
+    ("ja", "Japanese"),
+    ("es", "Spanish"),
+    ("it", "Italian"),
+    ("de", "German"),
+    ("zh", "Chinese"),
+    ("ko", "Korean"),
+    ("hi", "Hindi"),
+    ("cn", "Cantonese"),
+    ("tr", "Turkish"),
+    ("pt", "Portuguese"),
+    ("sv", "Swedish"),
+    ("ru", "Russian"),
+    ("pl", "Polish"),
+    ("nl", "Dutch"),
+]
+
+#: How many API pages a language feed reads. English is most of the catalogue
+#: and fills a list from one page; a foreign film is about half as common; a
+#: named language can be a few percent, so it reads more pages to put a screen
+#: together. The cap keeps the wait bounded -- these are read in parallel.
+_LANGUAGE_PAGES = {"en": 2, "foreign": 3}
+_LANGUAGE_PAGES_DEFAULT = 6
+
+#: How many pages are fetched at once. Four is enough to overlap the requests
+#: without hitting the API with a burst it may answer by refusing.
+_WORKERS = 4
+
+#: The largest list a feed returns. One API page is 50; a language feed reads
+#: several, so it keeps the best 50 by seeds rather than growing with the
+#: number of pages read.
+_MAX_ROWS = 50
 
 _FEEDLIST = [
     {"title": "Latest", "url": "https://yts.lt/api/v2/list_movies.json?limit=50"},
@@ -115,29 +158,115 @@ def description():
     return "YTS Torrents Channel (<a target='_blank' href='https://yts.lt'>https://yts.lt</a>)."
 
 
+def config():
+    """
+    The channel's own option: which language to show.
+
+    YTS has this menu on its website but not in its API. The filter is applied
+    here, over the pages read for a feed; a less common language therefore has
+    a shorter list than the website's, which can page through the whole
+    catalogue.
+    """
+    return {
+        "language": {
+            "label": "Language",
+            "type": "choice",
+            "default": "",
+            "choices": [
+                {"value": value, "label": label} for value, label in _LANGUAGES
+            ],
+            "hint": "Only show films in this language. A less common language "
+            "has fewer recent releases, so the list can be shorter.",
+        }
+    }
+
+
 def feedlist():
     return _FEEDLIST
 
 
-def feed(idx):
-    data = get_json(_FEEDLIST[idx]["url"])
-    return _extract(data)
+def _wanted_language(config):
+    """The language code the settings ask for, or "" for all of them."""
+    value = (config or {}).get("language") or ""
+    return str(value)
 
 
-def search(q):
+def _matches_language(movie, language):
+    """Whether a movie is in the chosen language."""
+    if not language:
+        return True
+    code = str(movie.get("language") or "")
+    if language == "foreign":
+        return code != "en"
+    return code == language
+
+
+def _page_url(url, page):
+    separator = "&" if "?" in url else "?"
+    return url + separator + "page=%d" % page
+
+
+def _fetch_pages(url, pages):
+    """Several pages of one feed, read together."""
+    if pages <= 1:
+        return [get_json(url)]
+    urls = [_page_url(url, page) for page in range(1, pages + 1)]
+    with ThreadPoolExecutor(max_workers=min(_WORKERS, pages)) as pool:
+        return list(pool.map(get_json, urls))
+
+
+def _movies(data):
+    if not isinstance(data, dict):
+        return []
+    body = data.get("data")
+    if not isinstance(body, dict):
+        return []
+    movies = body.get("movies")
+    return movies if isinstance(movies, list) else []
+
+
+def _movies_in(data, language):
+    return [
+        movie
+        for movie in _movies(data)
+        if isinstance(movie, dict) and _matches_language(movie, language)
+    ]
+
+
+def feed(idx, config=None):
+    language = _wanted_language(config)
+    url = _FEEDLIST[idx]["url"]
+    if not language:
+        return _rows(_movies(get_json(url)))
+    pages = _LANGUAGE_PAGES.get(language, _LANGUAGE_PAGES_DEFAULT)
+    return _rows(
+        [
+            movie
+            for data in _fetch_pages(url, pages)
+            for movie in _movies_in(data, language)
+        ]
+    )
+
+
+def search(q, config=None):
     params = {"query_term": q, "limit": 50}
     data = get_json(_SEARCH_URL, params=params)
-    return _extract(data)
+    return _rows(_movies_in(data, _wanted_language(config)))
 
 
-def _extract(data):
+def _extract(data, language=None):
+    """The rows for one API answer, optionally only one language."""
+    return _rows(_movies_in(data, language))
+
+
+def _rows(rtree):
     results = []
-    if "data" not in data:
-        return results
-    if "movies" not in data["data"]:
-        return results
-    rtree = data["data"]["movies"]
+    seen = set()
     for r in rtree:
+        key = r.get("id") or r.get("imdb_code") or r.get("title_long")
+        if key in seen:
+            continue
+        seen.add(key)
         if "torrents" not in r:
             continue
         torrent = _choose(r["torrents"], quality.max_height())
@@ -167,7 +296,7 @@ def _extract(data):
         results.append(result)
     results.sort(key=lambda x: x[0], reverse=True)
     pil = PlayItemList()
-    for result in results:
+    for result in results[:_MAX_ROWS]:
         (seeds, title, img, url, st, synopsis, subs) = result
         pil.add(TorrentPlayItem(title, img, url, st, synopsis, subs))
     return pil
