@@ -68,6 +68,14 @@ METADATA_TIMEOUT = 0
 #: How long to wait for the file-priority crop to be observable.
 CROP_TIMEOUT = 5.0
 
+#: How long a generic torrent error waits for the file error that names the
+#: file it is about. libtorrent emits the two together, generic first.
+PENDING_GRACE = 1.0
+
+#: How many times the playing file's storage may be rechecked before the stage
+#: gives up. A subtitle read must not count against this; see Alerts.
+MAX_FILM_RECHECKS = 3
+
 #: Resume data is written periodically as well as on the way out, because the
 #: pipeline gives a stopping stage three seconds before SIGKILL.
 RESUME_EVERY = 30
@@ -557,7 +565,7 @@ class Alerts(threading.Thread):
     loses the other's, and libtorrent does not repeat them.
     """
 
-    def __init__(self, session, lt):
+    def __init__(self, session, lt, playing_path=None):
         super().__init__(daemon=True)
         self.session = session
         self.lt = lt
@@ -565,6 +573,18 @@ class Alerts(threading.Thread):
         self.pieces = {}
         self.resume = None
         self.fatal = None
+        #: The file the fatal error named, when it named one. A subtitle's
+        #: error is not fatal to the film; the playing file's is.
+        self.fatal_file = None
+        #: A generic torrent error awaiting the file error that names its file.
+        self.pending = None
+        #: The last file error, for attributing the generic one that follows.
+        self.last_file = None
+        #: The last warning printed, so one broken file does not fill the log.
+        self.last_warning = None
+        self.playing_path = (
+            os.path.normpath(playing_path) if playing_path else None
+        )
 
     def run(self):
         while True:
@@ -574,6 +594,75 @@ class Alerts(threading.Thread):
                     self.handle(alert)
                 except Exception as exc:  # a broken alert must not stop the pump
                     print(TAG + "alert handler failed: %r" % (exc,), flush=True)
+
+    def _is_playing(self, path):
+        """Whether a storage error names the film being served."""
+        if not path or not self.playing_path:
+            return True
+        return os.path.normpath(path) == self.playing_path
+
+    def _warn(self, key, text):
+        if key == self.last_warning:
+            return
+        self.last_warning = key
+        # "warning", not "error": a storage error is recoverable -- the piece
+        # is rechecked and re-fetched -- and the application treats any
+        # "bf-bt: error" line as the play failing. Printing this as an error
+        # would kill the play before the recovery could run, which is exactly
+        # the bug this log line used to cause.
+        print(TAG + "warning " + text, flush=True)
+
+    def _storage_error(self, name, alert):
+        """
+        A file or torrent error: whose storage is unhappy, and how much it matters.
+
+        libtorrent emits a file error naming the file, usually followed by a
+        generic torrent error with the same message. A file that is not the
+        film -- a subtitle under a missing Subs/ directory, say -- fails that
+        request and nothing else: the play must not die for a subtitle. The
+        film's own storage error is fatal, and the caller rechecks it.
+
+        The order is generic-first, so a generic error is held for PENDING_GRACE
+        until the file error that explains it arrives; only then is it treated
+        as the film's.
+        """
+        message = error_text(getattr(alert, "error", None)) or alert.message()
+        now = time.time()
+
+        if name == "file_error_alert":
+            path = getattr(alert, "file", None)
+            self.last_file = (path, message, now)
+            if path and not self._is_playing(path):
+                with self.changed:
+                    if self.pending and self.pending[0] == message:
+                        self.pending = None
+                        self.changed.notify_all()
+                self._warn((path, message), "%s: %s" % (path, message))
+                return
+            path_text = message
+        else:
+            path = None
+            recent = self.last_file
+            if recent and recent[1] == message and now - recent[2] <= PENDING_GRACE:
+                path = recent[0]
+                if path and not self._is_playing(path):
+                    self._warn((path, message), "%s: %s" % (path, message))
+                    return
+            if not self.fatal:
+                with self.changed:
+                    self.pending = (message, now)
+                    self.changed.notify_all()
+                return
+            path_text = message
+
+        with self.changed:
+            self.pending = None
+            first = message != self.fatal
+            self.fatal = message
+            self.fatal_file = path
+            self.changed.notify_all()
+        if first:
+            self._warn(("fatal", message), path_text)
 
     def handle(self, alert):
         name = type(alert).__name__
@@ -587,28 +676,35 @@ class Alerts(threading.Thread):
                 self.resume = self.lt.write_resume_data_buf(alert.params)
                 self.changed.notify_all()
         elif name in ("file_error_alert", "torrent_error_alert"):
-            message = error_text(getattr(alert, "error", None)) or alert.message()
-            with self.changed:
-                first = message != self.fatal
-                self.fatal = message
-                self.changed.notify_all()
-            # Once per distinct message. A torrent whose storage is unhappy
-            # emits these on every read attempt, thousands of times, and the
-            # same line repeated is a log nobody can read and a status loop
-            # that starves the check that would have fixed it.
-            if first:
-                # "warning", not "error": a storage error is recoverable --
-                # the opening piece is rechecked and re-fetched -- and the
-                # application treats any "bf-bt: error" line as the play
-                # failing. Printing this as an error would kill the play
-                # before the recovery below could run, which is exactly the
-                # bug this log line used to cause.
-                print(TAG + "warning " + message, flush=True)
+            self._storage_error(name, alert)
+
+    def pending_expired(self):
+        """Whether a generic error has waited long enough for its file error."""
+        with self.changed:
+            return (
+                self.pending is not None
+                and self.fatal is None
+                and time.time() - self.pending[1] >= PENDING_GRACE
+            )
+
+    def promote_pending(self):
+        """Treat a generic error with no file error as the film's."""
+        with self.changed:
+            if self.fatal or not self.pending:
+                return
+            message = self.pending[0]
+            self.pending = None
+            self.fatal = message
+            self.fatal_file = None
+            self.changed.notify_all()
+        self._warn(("fatal", message), message)
 
     def clear_fatal(self):
         """Forget a storage error, after the torrent has been rechecked."""
         with self.changed:
             self.fatal = None
+            self.fatal_file = None
+            self.pending = None
 
     def read_piece(self, handle, piece, timeout=None):
         """
@@ -733,7 +829,7 @@ class App:
         else:
             self.index, self.clamped = pick_file(self.files.num_files(), index)
         self.subs = [i for i in subs if 0 <= i < self.files.num_files()]
-        self.alerts = Alerts(session, lt)
+        self.alerts = Alerts(session, lt, self.playing_path())
         # Started after the crop and prime; see main(). Handling alerts while
         # the file priorities are being applied is one of the two places this
         # armhf build has crashed.
@@ -745,6 +841,12 @@ class App:
 
     def size(self, index):
         return self.files.file_size(index)
+
+    def playing_path(self):
+        """The film's path on disk, for telling its storage errors apart."""
+        if not self.save_dir:
+            return None
+        return os.path.join(self.save_dir, self.files.file_path(self.index))
 
     def name(self, index):
         return os.path.basename(self.files.file_path(index))
@@ -1148,6 +1250,47 @@ def parse_args(argv):
     return parser.parse_args(argv)
 
 
+def recheck(app, stopping):
+    """
+    Repair a storage error by rechecking the torrent, then re-arm the pieces.
+
+    Used for the opening piece before serving and for the film's own storage
+    during a play. force_recheck() is asynchronous: the state can still read
+    "downloading" for a moment, and arming the crop against the bitfield that
+    is about to be rebuilt is how the phantom piece gets read again. A check
+    also resets the crop, so the pieces are armed after it, not before.
+
+    Returns False when the stage is stopping.
+    """
+    app.alerts.clear_fatal()
+    app.handle.force_recheck()
+    next_status = time.time() + STATUS_EVERY
+    begun = time.time()
+    while (
+        "checking" not in str(app.handle.status().state)
+        and time.time() - begun < 10
+    ):
+        if stopping["now"]:
+            return False
+        time.sleep(0.2)
+        if time.time() >= next_status:
+            next_status = time.time() + STATUS_EVERY
+            print_status(app.status())
+    while "checking" in str(app.handle.status().state):
+        if stopping["now"]:
+            return False
+        time.sleep(0.5)
+        if time.time() >= next_status:
+            next_status = time.time() + STATUS_EVERY
+            print_status(app.status())
+    app.crop()
+    app.prime()
+    # Alerts raised while the check and the crop were running describe the
+    # state that has just been repaired.
+    app.alerts.clear_fatal()
+    return True
+
+
 def main(argv=None):
     args = parse_args(argv)
     lt = load_libtorrent()
@@ -1263,43 +1406,9 @@ def main(argv=None):
                     TAG + "opening piece unreadable (%s); rechecking" % exc,
                     flush=True,
                 )
-            app.alerts.clear_fatal()
-            app.handle.force_recheck()
-            # force_recheck() is asynchronous: the state can still read
-            # "downloading" for a moment after the call. Wait for the check to
-            # be visible before waiting for it to end -- otherwise the crop
-            # below is armed against the very bitfield that is about to be
-            # rebuilt, the phantom piece is read again, and the retries run out
-            # before the check that would have fixed it has begun.
-            begun = time.time()
-            while (
-                "checking" not in str(app.handle.status().state)
-                and time.time() - begun < 10
-            ):
-                if stopping["now"]:
-                    app.close()
-                    return 0
-                time.sleep(0.2)
-                if time.time() >= next_status:
-                    next_status = time.time() + STATUS_EVERY
-                    print_status(app.status())
-            while "checking" in str(app.handle.status().state):
-                if stopping["now"]:
-                    app.close()
-                    return 0
-                time.sleep(0.5)
-                if time.time() >= next_status:
-                    next_status = time.time() + STATUS_EVERY
-                    print_status(app.status())
-            # A check can reset the crop; arm the pieces again and wait for
-            # the opening one, which is now known to be genuinely absent and
-            # will download like any other missing piece. Alerts raised while
-            # the check and the crop were running are about the state that has
-            # just been repaired, so they are discarded rather than treated as
-            # the next failure.
-            app.crop()
-            app.prime()
-            app.alerts.clear_fatal()
+            if not recheck(app, stopping):
+                app.close()
+                return 0
             next_status = time.time()
         else:
             print(
@@ -1319,11 +1428,26 @@ def main(argv=None):
 
     next_status = time.time()
     next_resume = time.time() + RESUME_EVERY
+    rechecks = 0
     while not stopping["now"]:
         time.sleep(0.2)
+        if app.alerts.pending_expired():
+            app.alerts.promote_pending()
         if app.alerts.fatal:
-            print(TAG + "error " + app.alerts.fatal, flush=True)
-            return 4
+            rechecks += 1
+            if rechecks > MAX_FILM_RECHECKS:
+                print(TAG + "error " + app.alerts.fatal, flush=True)
+                return 4
+            print(
+                TAG
+                + "storage error on the film (%s); rechecking" % app.alerts.fatal,
+                flush=True,
+            )
+            if not recheck(app, stopping):
+                app.close()
+                return 0
+            next_status = time.time()
+            continue
         if time.time() >= next_status:
             next_status = time.time() + STATUS_EVERY
             print_status(app.status())

@@ -569,3 +569,148 @@ class TestCheckingPercent:
 
     def test_a_torrent_with_no_pieces_is_not_a_percentage(self):
         assert bt.checking_percent("checking_files", 0, 0) is None
+
+
+class StorageErrorText:
+    def value(self):
+        return 2
+
+    def message(self):
+        return "No such file or directory"
+
+
+def file_error(path):
+    class file_error_alert:
+        def __init__(self):
+            self.error = StorageErrorText()
+            self.file = path
+
+        def message(self):
+            return "No such file or directory"
+
+    return file_error_alert()
+
+
+def torrent_error():
+    class torrent_error_alert:
+        def __init__(self):
+            self.error = StorageErrorText()
+
+        def message(self):
+            return "No such file or directory"
+
+    return torrent_error_alert()
+
+
+class TestStorageErrors:
+    """
+    The Odyssey failure: libtorrent reported the in-torrent subtitles present,
+    their `Subs/` directory was gone, and reading one raised file_error_alert.
+    That killed the whole stage, and with it the film. A subtitle is not the
+    film; only the film's own storage error is fatal.
+    """
+
+    FILM = "/save/The Film.mp4"
+
+    def _alerts(self):
+        return bt.Alerts(None, None, self.FILM)
+
+    def test_a_subtitle_error_is_a_warning_not_a_failure(self, capsys):
+        alerts = self._alerts()
+        alerts.handle(file_error("/save/Subs/English.srt"))
+        assert alerts.fatal is None
+        assert alerts.fatal_file is None
+        assert "Subs/English.srt" in capsys.readouterr().out
+
+    def test_the_films_own_error_is_fatal(self, capsys):
+        alerts = self._alerts()
+        alerts.handle(file_error(self.FILM))
+        assert alerts.fatal == "No such file or directory"
+        assert alerts.fatal_file == self.FILM
+
+    def test_a_normalised_film_path_is_still_the_film(self):
+        alerts = self._alerts()
+        alerts.handle(file_error("/save/./The Film.mp4"))
+        assert alerts.fatal == "No such file or directory"
+
+    def test_a_generic_error_waits_for_the_file_error_that_names_it(self):
+        alerts = self._alerts()
+        alerts.handle(torrent_error())
+        assert alerts.fatal is None
+        assert alerts.pending is not None
+        alerts.handle(file_error("/save/Subs/English.srt"))
+        assert alerts.fatal is None
+        assert alerts.pending is None
+
+    def test_a_generic_error_with_no_file_error_eventually_fails(self):
+        alerts = self._alerts()
+        alerts.handle(torrent_error())
+        assert not alerts.pending_expired()
+        # The library emitted no file error: the grace passes.
+        alerts.pending = (alerts.pending[0], alerts.pending[1] - bt.PENDING_GRACE - 1)
+        assert alerts.pending_expired()
+        alerts.promote_pending()
+        assert alerts.fatal == "No such file or directory"
+
+    def test_a_broken_subtitle_is_reported_once(self, capsys):
+        alerts = self._alerts()
+        for _ in range(4):
+            alerts.handle(file_error("/save/Subs/English.srt"))
+        assert capsys.readouterr().out.count("Subs/English.srt") == 1
+
+    def test_clearing_forgets_everything_about_the_error(self):
+        alerts = self._alerts()
+        alerts.handle(torrent_error())
+        alerts.handle(file_error(self.FILM))
+        alerts.clear_fatal()
+        assert alerts.fatal is None
+        assert alerts.fatal_file is None
+        assert alerts.pending is None
+
+
+class FakeHandle:
+    def __init__(self):
+        self.rechecked = 0
+        self.states = iter(["downloading", "checking_files", "downloading"])
+
+    def force_recheck(self):
+        self.rechecked += 1
+
+    def status(self):
+        import types
+
+        return types.SimpleNamespace(state=next(self.states, "downloading"))
+
+
+class FakeApp:
+    def __init__(self):
+        self.handle = FakeHandle()
+        self.alerts = bt.Alerts(None, None, "/save/The Film.mp4")
+        self.cropped = 0
+        self.primed = 0
+
+    def crop(self):
+        self.cropped += 1
+
+    def prime(self):
+        self.primed += 1
+
+    def status(self):
+        return {"state": "checking_files"}
+
+
+class TestRecheck:
+    def test_it_rechecks_then_rearms_the_pieces(self, monkeypatch):
+        # The waits are about wall time; the mechanics are what is tested.
+        monkeypatch.setattr(bt.time, "sleep", lambda seconds: None)
+        app = FakeApp()
+        assert bt.recheck(app, {"now": False}) is True
+        assert app.handle.rechecked == 1
+        assert app.cropped == 1
+        assert app.primed == 1
+
+    def test_stopping_ends_the_recheck(self, monkeypatch):
+        monkeypatch.setattr(bt.time, "sleep", lambda seconds: None)
+        app = FakeApp()
+        app.handle.states = iter(["downloading"] * 50)
+        assert bt.recheck(app, {"now": True}) is False
