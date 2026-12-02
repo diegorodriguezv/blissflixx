@@ -121,8 +121,9 @@ system title and quality), `data/playlists`, `data/downloads`, and third-party
 plugin checkouts in `plugins/`. What is rebuilt: the virtualenv, the node
 runtime, and the service units. Plugin checkouts are **not loaded until they are
 installed** — reinstall each one from its README
-(`pip install --no-deps -e plugins/<name>`). The old `lib/yt-dlp` checkout, if
-present, is not read and can be deleted.
+(`pip install --no-deps -e plugins/<name>`). The installer removes the pieces
+Phoenix no longer reads: the old `lib/` alias and `lib/yt-dlp` checkout,
+`oldplugins/`, and the `bin/cec_listener.py` shim.
 
 ### From Bookworm
 

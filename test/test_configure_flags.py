@@ -70,6 +70,23 @@ class TestExactMatching:
             assert switch in source
 
 
+class TestUpgradeLeftovers:
+    """
+    An upgraded box still carries what earlier versions needed. Phoenix reads
+    none of it, so the installer removes it -- and only it, never plugins/.
+    """
+
+    def test_the_installer_removes_what_phoenix_stopped_reading(self):
+        source = SCRIPT.read_text()
+        assert '"$SCRIPT_DIR/lib/yt-dlp"' in source
+        assert '"$SCRIPT_DIR/oldplugins"' in source
+        assert '"$SCRIPT_DIR/bin/cec_listener.py"' in source
+
+    def test_the_users_plugin_checkouts_are_not_touched(self):
+        source = SCRIPT.read_text()
+        assert 'rm -rf "$SCRIPT_DIR/plugins' not in source
+
+
 class TestUninstallAlone:
     """
     -uninstall exits before the install blocks, so any option beside it would
