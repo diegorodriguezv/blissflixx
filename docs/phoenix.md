@@ -102,6 +102,11 @@ What the numbers say:
   **142 MB of processes** for a torrent play, against about
   115 MB for YouTube. The 16 MB libtorrent cache is inside `bt_serve`; the
   rest is Python, piece buffers and metadata.
+- **A 720p ceiling buys headroom where the decoder spends it.** The same
+  YouTube play with the quality setting at 720p left `CmaFree` at 162 MB
+  (1080p: 109 MB) and `MemAvailable` at 693 MB (624 MB); VLC's RSS was 60 MB
+  against 62 MB. The process barely shrinks -- the display pool and the
+  headroom do, which is what a small board needs.
 - **A 512 MB board** therefore has roughly 140 MB of processes for a torrent
   play plus page cache, and a desktop on the same board would take another
   150–200 MB. It is not a place for 1080p plus XFCE; 720p on a console is the
