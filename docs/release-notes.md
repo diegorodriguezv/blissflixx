@@ -171,8 +171,10 @@ These are limits, not bugs waiting for a fix:
 - Low-RAM torrent tuning is deferred until a 512 MB board is measured; the
   720p ceiling is the mitigation.
 - x86 is for development only.
-- The fresh-image matrix for Pi 4, Pi 5 and Zero 2 W, and the release tag, are
-  still outstanding.
+- The fresh-image matrix (Pi 3, 32-bit and 64-bit, lite and desktop) and the
+  release tag are still outstanding. Pi 4, Pi 5 and Zero 2 W remain unverified
+  as hardware; the desktop blank-screen path is best-effort until one of those
+  fresh desktop runs.
 
 ## Verification
 
