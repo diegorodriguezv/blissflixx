@@ -28,6 +28,17 @@ except ValueError:
     _TIMEOUT = 20.0
 
 
+class HttpError(Exception):
+    """
+    A host answered, but not with something a channel can use.
+
+    Its own type so the API can tell a site being down from a bug in a channel:
+    the first is a 503 with a sentence, the second is a traceback. The message
+    names the URL and the status, which is what a person can act on; the
+    request's headers are not part of it.
+    """
+
+
 _HEADERS = {
     "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
     "accept-language": "en-GB,en-US;q=0.8,en;q=0.6",
@@ -71,15 +82,8 @@ def get(url, params=None, proxy=False, session=None, headers=None, timeout=None)
         session = new_session()
     r = session.get(url, params=params, headers=headers, timeout=timeout or _TIMEOUT)
     if r.status_code >= 300:
-        raise Exception(
-            "Request : '"
-            + url
-            + "' returned: "
-            + str(r.status_code)
-            + "\nparams:"
-            + str(params)
-            + "\nheaders:"
-            + str(headers)
+        raise HttpError(
+            "Request to '" + url + "' returned " + str(r.status_code)
         )
     return r
 
@@ -96,7 +100,9 @@ def post(url, payload, proxy=False, session=None, timeout=None):
         session = new_session()
     r = session.post(url, data=payload, headers=headers, timeout=timeout or _TIMEOUT)
     if r.status_code >= 300:
-        raise Exception("Request : '" + url + "' returned: " + str(r.status_code))
+        raise HttpError(
+            "Request to '" + url + "' returned " + str(r.status_code)
+        )
 
     return r
 

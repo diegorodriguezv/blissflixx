@@ -6,6 +6,8 @@ import re
 import shlex
 import traceback
 from os import path
+
+from requests import RequestException
 from queue import Queue
 from threading import Lock, Thread
 
@@ -14,6 +16,7 @@ from threading import Lock, Thread
 #: unavailable is not a bug in this server and must not be reported as one, so it
 #: is translated here into an ApiError that says what happened in words the
 #: interface can put on screen.
+from ..chanutils.http import HttpError
 from ..chanutils.reddit import ArchiveBusy
 from ..chanutils.languages import LANGUAGES
 from ..settings import load, save
@@ -699,29 +702,41 @@ def feedlist(chid=None):
 
 def _reading_a_feed(call, *args):
     """
-    Run a call that reads from a channel, turning a busy archive into an error.
+    Run a call that reads from a channel, turning a failed source into an error.
 
     The interface has two states for a feed and they are not the same thing:
 
         []                              "There are no items for this feed."
-        an error                        "The Reddit archive is busy..."
+        an error                        "Could not read that channel..."
 
     Only the first of those used to be reachable. A failure to read the archive
     came back as an empty list, so a category that had always had films in it
     looked like it had lost them, and the only evidence was a line in a log
     nobody opens. The distinction is the whole of this function.
 
-    503 rather than 500: the server is fine and the archive is not, and that is
+    A busy archive, a site that answered with an error status and a host that
+    could not be reached are all the same thing to the person: not now, try
+    again. They are translated here, once, rather than each channel inventing
+    its own words -- and rather than every one of them becoming a 500 traceback
+    the moment a site goes down. A bug inside a channel still raises, because
+    that is a 500 and should look like one.
+
+    503 rather than 500: the server is fine and the source is not, and that is
     worth saying in the status as well as in the words.
 
     Search across every channel is deliberately not routed through here -- it
-    catches this itself, so one busy archive skips one channel rather than
+    catches this itself, so one failed source skips one channel rather than
     failing the search of forty.
     """
     try:
         return call(*args)
     except ArchiveBusy as exc:
         raise ApiError(str(exc), status=ApiError._SERVICE_UNAVAILABLE) from exc
+    except (HttpError, RequestException) as exc:
+        raise ApiError(
+            "Could not read that channel right now. Try again. (%s)" % exc,
+            status=ApiError._SERVICE_UNAVAILABLE,
+        ) from exc
 
 
 def _listing(call, *args):
@@ -774,8 +789,9 @@ def showmore(chid=None, link=None):
     if chid is None or link is None:
         raise ApiError("Both channel ID and link must be defined")
     installed = get_installed()
-    return installed.getChannel(chid).showmore(
-        link, installed.getChannelConfig(chid)
+    channel = installed.getChannel(chid)
+    return _reading_a_feed(
+        channel.showmore, link, installed.getChannelConfig(chid)
     )
 
 
