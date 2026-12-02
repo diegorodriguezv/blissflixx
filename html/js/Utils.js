@@ -71,6 +71,58 @@ isOffline: function(err) {
   createError: function(type, msg) {
     return '/' + encodeURIComponent(type) + '/' + encodeURIComponent(msg)
   },
+  /*
+   * The words to put on screen for an error built by createError().
+   *
+   * One parser for both places that show an error: the full error page and the
+   * subtitle search, which shows its failure in the page so the fields and the
+   * Retry button stay. They used to have their own copies and had already
+   * drifted -- the subtitle one did not know 404 -- so the same server answer
+   * could be titled differently depending on where it arrived.
+   */
+  errorParts: function(err) {
+    if (typeof err !== 'string') {
+      return {
+        title: 'Something went wrong',
+        summary: 'An unexpected error occurred.',
+        details: '',
+        offline: false
+      }
+    }
+    var parts = err.split('/')
+    var type = decodeURIComponent(parts[1] || '')
+    var msg = decodeURIComponent(parts.slice(2).join('/') || '')
+    var offline = type === 'offline'
+    var statusMatch = type.match(/:\s*(\d{3})$/)
+    var status = statusMatch ? statusMatch[1] : null
+    var title = 'Something went wrong'
+    if (offline) {
+      title = 'It looks like the server is not running.'
+    } else if (type.indexOf('timeout') === 0) {
+      title = 'Request timed out'
+    } else if (status === '400') {
+      title = 'Could not complete request'
+    } else if (status === '404') {
+      title = 'Not found'
+    } else if (status === '503') {
+      title = 'Service unavailable'
+    } else if (status === '500') {
+      title = 'Something went wrong'
+    } else if (status) {
+      title = 'Request failed (' + status + ')'
+    } else if (type) {
+      title = type
+    }
+    var text = (msg || '').replace(/\s+$/, '') || 'An unexpected error occurred.'
+    var lines = text.split('\n')
+    var looksTrace = text.indexOf('Traceback') >= 0 || text.indexOf('  File ') >= 0 || lines.length > 4
+    return {
+      title: title,
+      summary: looksTrace ? lines[0] : text,
+      details: looksTrace ? text : '',
+      offline: offline
+    }
+  },
   showError: function(err) {
     // While the machine is rebooting or shutting down, the server being
     // unreachable is the state that was asked for, not a fault in it.

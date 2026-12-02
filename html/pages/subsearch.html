@@ -158,26 +158,6 @@
       {code:"jpn", name:"Japanese"},
     ]
 
-    function parseRpcError(err) {
-      // err format from Utils: "/<type>/<msg>" (encoded)
-      if (typeof err !== 'string') return {title:'Something went wrong', summary:'An unexpected error occurred.', details:''}
-      var parts = err.split('/')
-      var type = decodeURIComponent(parts[1] || '')
-      var msg = decodeURIComponent(parts.slice(2).join('/') || '')
-      var statusMatch = type.match(/:\s*(\d{3})$/)
-      var status = statusMatch ? statusMatch[1] : null
-      var title = 'Something went wrong'
-      if (type.indexOf('timeout') === 0) title = 'Request timed out'
-      else if (status === '503') title = 'Service unavailable'
-      else if (status === '500') title = 'Something went wrong'
-      else if (status === '400') title = 'Could not complete request'
-      else if (status) title = 'Request failed (' + status + ')'
-      var lines = (msg || '').split('\n')
-      var looksTrace = msg.indexOf('Traceback') >= 0 || msg.indexOf('  File ') >= 0 || lines.length > 4
-      if (looksTrace) return {title:title, summary:lines[0] || 'Request failed.', details:msg}
-      return {title:title, summary:msg || 'Request failed.', details:''}
-    }
-
     this.on('mount', function() {
       self.chosen = []
       self.searching = false
@@ -256,7 +236,7 @@
       }, function(err, data) {
         self.searching = false
         if (err) {
-          var p = parseRpcError(err)
+          var p = Utils.errorParts(err)
           self.errorMsg = true
           self.errorTitle = p.title
           self.errorSummary = p.summary
