@@ -1012,6 +1012,24 @@ class TestTorrentRetryPolicy:
         )
         assert pl._torrent_retryable_stall(pipe) == 90
 
+    def test_a_film_already_playing_is_never_restarted(self):
+        """
+        A retry is only for a play that has not started. Restarting a film the
+        person is watching would take them back to the beginning, so a stall
+        after the first frame is a warning, not a reason to build another pipe.
+        """
+        pl = player_module.PlaybackController()
+        pl._picture_after = lambda: 3.0
+        assert pl._torrent_retryable_stall(self._pipe(400)) == 0
+
+    def test_a_pipe_that_is_not_a_torrent_is_not_retried(self):
+        pl = player_module.PlaybackController()
+        pl._picture_after = lambda: None
+        pipe = m.Mock()
+        pipe.torrent = None
+        pipe.procs = [m.Mock(retryable_stall=lambda: 400)]
+        assert pl._torrent_retryable_stall(pipe) == 0
+
     def test_a_retry_inherits_the_activity_clock(self):
         pl = player_module.PlaybackController()
         proc = m.Mock()
