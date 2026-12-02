@@ -1,4 +1,3 @@
-import cherrypy
 import importlib
 import importlib.metadata
 import pkgutil
@@ -6,19 +5,20 @@ import re
 import shlex
 import traceback
 from os import path
-
-from requests import RequestException
 from queue import Queue
 from threading import Lock, Thread
 
-#: The one channel backend that reads from a third party, imported for the
-#: failure it raises when that third party cannot answer. A dependency being
-#: unavailable is not a bug in this server and must not be reported as one, so it
-#: is translated here into an ApiError that says what happened in words the
-#: interface can put on screen.
+import cherrypy
+from requests import RequestException
+
+#: Dependencies that answer from a third party and can fail for reasons that
+#: are not bugs in this server. A busy archive raises its own exception; a site
+#: that answers with an error status, or cannot be reached, raises HttpError.
+#: Both are translated below into an ApiError that says what happened in words
+#: the interface can put on screen.
 from ..chanutils.http import HttpError
-from ..chanutils.reddit import ArchiveBusy
 from ..chanutils.languages import LANGUAGES
+from ..chanutils.reddit import ArchiveBusy
 from ..settings import load, save
 from .common import ApiError
 
@@ -790,9 +790,7 @@ def showmore(chid=None, link=None):
         raise ApiError("Both channel ID and link must be defined")
     installed = get_installed()
     channel = installed.getChannel(chid)
-    return _reading_a_feed(
-        channel.showmore, link, installed.getChannelConfig(chid)
-    )
+    return _reading_a_feed(channel.showmore, link, installed.getChannelConfig(chid))
 
 
 def config(chid=None):

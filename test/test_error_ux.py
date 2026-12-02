@@ -85,6 +85,8 @@ class TestOneParser:
         assert "parseRpcError" not in source
 
     def test_the_subtitle_search_uses_it(self):
-        source = (pathlib.Path(paths.HTML_PATH) / "pages" / "subsearch.html").read_text()
+        source = (
+            pathlib.Path(paths.HTML_PATH) / "pages" / "subsearch.html"
+        ).read_text()
         assert "Utils.errorParts(" in source
         assert "parseRpcError" not in source

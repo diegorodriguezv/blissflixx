@@ -82,9 +82,7 @@ def get(url, params=None, proxy=False, session=None, headers=None, timeout=None)
         session = new_session()
     r = session.get(url, params=params, headers=headers, timeout=timeout or _TIMEOUT)
     if r.status_code >= 300:
-        raise HttpError(
-            "Request to '" + url + "' returned " + str(r.status_code)
-        )
+        raise HttpError("Request to '" + url + "' returned " + str(r.status_code))
     return r
 
 
@@ -100,9 +98,7 @@ def post(url, payload, proxy=False, session=None, timeout=None):
         session = new_session()
     r = session.post(url, data=payload, headers=headers, timeout=timeout or _TIMEOUT)
     if r.status_code >= 300:
-        raise HttpError(
-            "Request to '" + url + "' returned " + str(r.status_code)
-        )
+        raise HttpError("Request to '" + url + "' returned " + str(r.status_code))
 
     return r
 

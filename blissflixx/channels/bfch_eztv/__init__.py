@@ -743,9 +743,7 @@ def search(q):
         # An IMDb fallback match is not a TVMaze entry; letting the show page
         # look the poster up is better than passing it a show without one.
         show = match["show"] if "externals" in match["show"] else None
-        return _episode_rows(
-            match["imdb"], match["show"].get("name") or q, show=show
-        )
+        return _episode_rows(match["imdb"], match["show"].get("name") or q, show=show)
 
     results = PlayItemList()
     for match in matches[:20]:
