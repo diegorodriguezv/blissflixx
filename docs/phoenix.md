@@ -33,6 +33,70 @@ thing as one that works for someone who has just found it.
 4. **A film fits on the disk.** It did not on tmpfs, and could not.
 5. **Readable on a television from a sofa**, which is where it is watched.
 
+## Memory budget
+
+What a play costs, measured on the two reference Pi 3s on 2026-12-01. Source:
+YouTube through yt-dlp's default format (H.264, up to 1080p). Sampled at idle, 30
+seconds into the play, and 8 seconds after stop. One sample per box; the numbers
+move with the source's resolution and with the network.
+
+**rpi64 — 905 MB, arm64, television off (headless)**
+
+| | idle | 30 s in | after stop |
+|---|---:|---:|---:|
+| MemAvailable | 690 | 565 | 689 |
+| Cached | 584 | 180 | 182 |
+| CmaFree | 24 | 86 | 172 |
+| `blissflixx` RSS | 79 | 81 | 81 |
+| `vlc` RSS | — | 64 | — |
+| swap in use | 24 | 23 | 23 |
+
+**rpitv — 920 MB, armhf, television on**
+
+| | idle | 30 s in | after stop |
+|---|---:|---:|---:|
+| MemAvailable | 742 | 624 | 743 |
+| Cached | 352 | 351 | 351 |
+| CmaFree | 197 | 109 | 193 |
+| `blissflixx` RSS | 34 | 34 | 34 |
+| `vlc` RSS | — | 62 | — |
+| swap in use | 0 | 0 | 0 |
+
+All figures are MB, rounded; `MemAvailable` is the number to watch, because
+`MemFree` is mostly reclaimable page cache. `CmaFree` is the display's own pool
+(the television gets its picture from there on a Pi), not system RAM.
+
+What the numbers say:
+
+- **A 1080p play is about 65 MB of VLC**, plus about 90 MB taken from CMA while
+  the decoder is running. rpitv returned to its idle CMA after stop; rpi64
+  ended with far more free CMA than it started with (172 MB against 24 MB),
+  because the play's cache drop emptied a pool that idle page cache had filled.
+- **The server is 34 MB** on a freshly restarted box; rpi64 showed 79–81 MB
+  after nine days of uptime. CEC is another 16 MB. These are the numbers that
+  matter for a small board: VLC plus server plus CEC is roughly 115 MB of
+  userland, before page cache and the desktop.
+- **rpi64 idle had 584 MB of page cache and only 24 MB of CMA free.** The play
+  drops buffer and file cache before it starts (Cached 584 → 180), which is what
+  returns CMA to 86 MB. After stop it recovers to 172 MB. The cache drop is not
+  housekeeping; on this box it is the difference between a picture and
+  `Failed to allocate LBM entry`.
+- **A torrent play adds the torrent stage**: libtorrent's cache is pinned at
+  16 MB in `bt_serve.py`, plus the pieces in flight. That was not part of this
+  sample, which used a YouTube source.
+- **A 512 MB board** has roughly 120 MB of processes for the player path plus
+  page cache, and a desktop on the same board would take another 150–200 MB. It
+  is not a place for 1080p plus XFCE; 720p on a console is the realistic shape.
+  There is no 512 MB Pi in the test set; the only 512 MB-class machine measured
+  is the Orange Pi Lite (485 MB), and it is not a supported target.
+
+The tuning constants behind this are already bounded: `WINDOW = 8` pieces of
+read-ahead, `LOW_AHEAD = 4`, a 16 MB libtorrent cache, and 8 seconds of VLC
+network cache. Shrinking the window on a small board is not obviously a win; it
+is request policy, while the allocation and the decode buffers are what the
+table shows. This is why the plan leaves automatic low-RAM tuning deferred
+until a 512 MB board is available to measure against.
+
 ## Known limits, agreed
 
 - **Subtitle delay goes through a hotkey.** VLC's cli interface has no verb for
