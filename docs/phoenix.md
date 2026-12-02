@@ -116,6 +116,13 @@ is request policy, while the allocation and the decode buffers are what the
 table shows. This is why the plan leaves automatic low-RAM tuning deferred
 until a 512 MB board is available to measure against.
 
+On a 512 MB-class board the installer does one thing about it: when no quality
+has been chosen, it sets **Maximum video quality** to 720p in
+`data/settings/system`. It is a ceiling, not a filter -- the YouTube/yt-dlp
+format, the YTS torrent choice and the iptv-org mirror order all respect it,
+and a film that only exists above it still plays. The System options page
+changes it.
+
 ## Known limits, agreed
 
 - **Subtitle delay goes through a hotkey.** VLC's cli interface has no verb for

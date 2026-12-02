@@ -389,7 +389,8 @@ The settings page contains:
   It is used where the source offers a choice: the YouTube/yt-dlp format, the
   YTS film torrent and the iptv-org mirrors. A film that only exists above the
   ceiling still plays; the setting never hides a title. Stored in
-  `data/settings/system` beside the title.
+  `data/settings/system` beside the title. A 512 MB board gets 720p by default
+  from the installer, which can be changed here.
 
 ### Channel settings
 

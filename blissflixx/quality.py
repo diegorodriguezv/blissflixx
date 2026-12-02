@@ -12,7 +12,9 @@ The setting lives in data/settings/system beside the title, because it is about
 this installation rather than about one channel.
 """
 
-from .settings import load
+import sys
+
+from .settings import load, save
 
 #: The settings document this option shares with the title.
 SETTINGS_FILE = "system"
@@ -27,6 +29,14 @@ ALLOWED = (0, 480, 720, 1080)
 
 #: What a best-available setting asks for. The player cannot present more.
 MAX_HEIGHT = 1080
+
+#: A board below this much RAM is the 512 MB class: Pi Zero 2 W, Orange Pi Lite.
+#: A 1 GB Pi reports 905-920 MB, so it is not caught by this.
+LOW_MEMORY_KB = 640 * 1024
+
+#: What such a board starts at. It is a ceiling the user can change, not a
+#: hidden decision about what the box is allowed to play.
+LOW_MEMORY_HEIGHT = 720
 
 
 def stored():
@@ -68,3 +78,58 @@ def label(height=None):
     if height is None:
         height = max_height()
     return "Best available" if not height else "Up to %dp" % height
+
+
+def _mem_total_kb(path):
+    """MemTotal from a meminfo file, or None when it cannot be read."""
+    try:
+        with open(path) as handle:
+            for line in handle:
+                if line.startswith("MemTotal:"):
+                    return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def apply_low_memory_default(meminfo="/proc/meminfo"):
+    """
+    Set 720p on a 512 MB-class board, unless a quality has been chosen.
+
+    Called by the installer. It writes only when the setting is absent: zero is
+    a choice ("best available") as much as 720 is, and an operator's value is
+    never overruled. Returns the sentence for the install log, or None when
+    there was nothing to do.
+    """
+    data = stored()
+    if KEY in data:
+        return None
+    total = _mem_total_kb(meminfo)
+    if total is None or total >= LOW_MEMORY_KB:
+        return None
+    data[KEY] = LOW_MEMORY_HEIGHT
+    save(SETTINGS_FILE, data)
+    return (
+        "  quality: %dp (small board; change it on the System options page)"
+        % LOW_MEMORY_HEIGHT
+    )
+
+
+def main(argv=None):
+    """The installer's use: `python -m blissflixx.quality default`."""
+    argv = sys.argv[1:] if argv is None else argv
+    if argv == ["default"]:
+        try:
+            sentence = apply_low_memory_default()
+        except OSError as error:
+            print("  quality: could not write it: %s" % error, file=sys.stderr)
+            return 1
+        if sentence:
+            print(sentence)
+        return 0
+    print("usage: python -m blissflixx.quality default", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

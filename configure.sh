@@ -421,7 +421,15 @@ else
     # to the card that is present when it starts.
     sudo -u "$BF_USER" ./virtualenv/bin/python -m blissflixx.hardware audio-default ||
         echo "  audio device: not recorded; the player will detect it"
-    stage "audio device"
+
+    # On a 512 MB-class board, start at 720p: the decode buffers, the network
+    # and the CPU all shrink, and the picture still fits the television. Only
+    # when no quality has been chosen -- zero ("best available") is a choice
+    # too, and an operator's value is never overruled. The System options page
+    # changes it later.
+    sudo -u "$BF_USER" ./virtualenv/bin/python -m blissflixx.quality default ||
+        echo "  quality: not recorded; the default stays best available"
+    stage "player defaults"
 
     # Report what is actually usable. The binary is checked against VLC's
     # defaults; the ALSA and video output names are printed for

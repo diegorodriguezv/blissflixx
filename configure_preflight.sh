@@ -266,14 +266,14 @@ preflight_sound_cards() {
 }
 
 preflight_player() {
-    # The player as it will actually run: the binary, audio device and video
-    # output after data/settings/player-vlc is merged over the defaults. That
-    # merge lives in the application, so it is asked rather than reimplemented
-    # -- and if the environment is not installed yet, the report says that
-    # instead of guessing.
+    # The player as it will actually run: the binary, audio device, video
+    # output and quality ceiling after the settings are merged over the
+    # defaults. That merge lives in the application, so it is asked rather than
+    # reimplemented -- and if the environment is not installed yet, the report
+    # says that instead of guessing.
     local python=$PREFLIGHT_VENV_PYTHON config version found source
     local -a lines
-    local binary audio video module
+    local binary audio video module quality_text
 
     if [ ! -x "$python" ]; then
         echo "  Player:  not installed yet (./configure.sh installs it)"
@@ -282,11 +282,13 @@ preflight_player() {
 
     config=$("$python" -c '
 from blissflixx.player.vlcproc import VlcProcess
+from blissflixx.quality import label as quality_label
 proc = VlcProcess.from_settings()
 print(proc.opt("binary"))
 print(proc.opt("audio_device"))
 print(proc.opt("video_output"))
 print(proc.opt("video_output_module"))
+print(quality_label())
 ' 2>/dev/null)
 
     if [ -z "$config" ]; then
@@ -298,6 +300,7 @@ print(proc.opt("video_output_module"))
     audio=${lines[1]:-}
     video=${lines[2]:-}
     module=${lines[3]:-}
+    quality_text=${lines[4]:-}
 
     found=""
     if [ -n "$binary" ]; then
@@ -319,6 +322,9 @@ print(proc.opt("video_output_module"))
     fi
     if [ -n "$video" ]; then
         echo "  Video:   $video via ${module:-?}"
+    fi
+    if [ -n "$quality_text" ]; then
+        echo "  Quality: $quality_text"
     fi
 }
 

@@ -361,6 +361,7 @@ def _fake_player(tmp_path):
         "echo hdmi:CARD=vc4hdmi1,DEV=0\n"
         "echo drm_vout\n"
         "echo vc4\n"
+        "echo Up to 720p\n"
     )
     python.chmod(0o755)
     return python
@@ -401,6 +402,7 @@ class TestTheReport:
         assert "Player:  VLC media player 9.9.9 Test" in answer.stdout
         assert "Audio:   hdmi:CARD=vc4hdmi1,DEV=0 (built-in defaults)" in answer.stdout
         assert "Video:   drm_vout via vc4" in answer.stdout
+        assert "Quality: Up to 720p" in answer.stdout
 
     def test_memory_without_a_cma_pool_says_just_memory(self, tmp_path):
         answer = _report(tmp_path, cma_kb=0)
@@ -429,6 +431,7 @@ class TestTheReport:
         answer = _report(tmp_path, venv=str(tmp_path / "no-such-python"))
         assert "Player:  not installed yet" in answer.stdout
         assert "Audio:" not in answer.stdout
+        assert "Quality:" not in answer.stdout
 
 
 def _script(*args):
