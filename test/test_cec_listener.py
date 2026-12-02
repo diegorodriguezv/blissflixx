@@ -6,7 +6,10 @@ box.
 """
 
 import json
+import os
 import struct
+import threading
+import time
 
 import pytest
 
@@ -96,6 +99,48 @@ class TestEventFormat:
         assert (sec, usec, event_type, code, value) == (10, 20, 1, 352, 1)
 
 
+class TestStopping:
+    """
+    Stopping is prompt, because every reboot and shutdown waits for it.
+
+    The read used to block until a key arrived: Python restarted it after the
+    signal handler ran, so systemd gave up after 90 seconds and killed the
+    process. That was the "rebooting" screen that sat there for a minute and a
+    half before anything happened.
+    """
+
+    def test_a_stop_request_ends_a_blocked_read(self, cl):
+        read_end, write_end = os.pipe()
+        stop = threading.Event()
+        finished = []
+
+        def reader():
+            try:
+                cl.read_keys("/proc/self/fd/%d" % read_end, 80, stop)
+                finished.append(True)
+            except Exception as exc:  # reported below, not swallowed
+                finished.append(exc)
+
+        thread = threading.Thread(target=reader, daemon=True)
+        thread.start()
+        time.sleep(0.2)
+        stop.set()
+        thread.join(2)
+        os.close(read_end)
+        os.close(write_end)
+
+        assert not thread.is_alive(), "read_keys is still blocked in the read"
+        assert finished == [True], finished
+
+    def test_a_wedged_cec_ctl_is_an_error_not_a_hang(self, cl, monkeypatch):
+        def timeout(*args, **kwargs):
+            raise cl.subprocess.TimeoutExpired("cec-ctl", 5)
+
+        monkeypatch.setattr(cl.subprocess, "run", timeout)
+        result = cl.cec("--playback")
+        assert result.returncode == 1
+
+
 class TestFindInputDevice:
     def test_finds_the_cec_remote_by_name(self, cl):
         assert cl.find_input_device(DEVICES) == "/dev/input/event4"
@@ -142,5 +187,3 @@ class TestOptIn:
     def test_main_exits_cleanly_when_off(self, cl, tmp_path):
         """Off means exit 0 at once, so the boot unit can stay installed."""
         assert cl.main(["--settings", str(tmp_path / "cec.json")]) == 0
-
-

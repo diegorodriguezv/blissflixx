@@ -18,11 +18,12 @@ import argparse
 import fcntl
 import json
 import os
+import select
 import signal
 import struct
 import subprocess
 import sys
-import time
+import threading
 import urllib.parse
 import urllib.request
 
@@ -108,9 +109,15 @@ def cec(*args):
             ["cec-ctl", "-d", CEC_DEVICE] + list(args),
             capture_output=True,
             text=True,
+            timeout=5,
         )
     except OSError as exc:
         print(TAG + "error cec-ctl is not available: %s" % exc, flush=True)
+        return subprocess.CompletedProcess([], 1, "", "")
+    except subprocess.TimeoutExpired:
+        # A wedged cec-ctl must not hold a shutdown open. Five seconds is
+        # already far longer than any of these calls takes on a healthy box.
+        print(TAG + "error cec-ctl did not answer", flush=True)
         return subprocess.CompletedProcess([], 1, "", "")
 
 
@@ -143,15 +150,23 @@ def send(port, action):
     print(TAG + "%s" % action, flush=True)
 
 
-def read_keys(path, port):
-    """Forward key presses until the device goes away. Returns on that."""
+def read_keys(path, port, stop):
+    """Forward key presses until the device goes away or stop is set."""
     size = EVENT.size
     with open(path, "rb", buffering=0) as f:
         try:
             fcntl.ioctl(f, EVIOCGRAB, 1)
         except OSError as exc:
             print(TAG + "warn could not grab %s: %s" % (path, exc), flush=True)
-        while True:
+        # A blocking read here does not return when SIGTERM arrives: Python
+        # restarts it after running the handler, so the process sat in the
+        # read until systemd gave up 90 seconds later and killed it. Every
+        # reboot and shutdown waited those 90 seconds. select wakes on its own
+        # and lets the stop flag be seen.
+        while not stop.is_set():
+            ready, _, _ = select.select([f], [], [], 0.5)
+            if not ready:
+                continue
             data = f.read(size)
             if len(data) < size:
                 return
@@ -162,29 +177,31 @@ def read_keys(path, port):
 
 
 def run(port, retry):
-    stopping = {"now": False}
+    stop = threading.Event()
 
-    def stop(signum, frame):
-        stopping["now"] = True
+    def handler(signum, frame):
+        stop.set()
 
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, handler)
+    signal.signal(signal.SIGINT, handler)
 
-    while not stopping["now"]:
+    while not stop.is_set():
         try:
             with open("/proc/bus/input/devices", "r") as f:
                 path = find_input_device(f.read())
         except OSError:
             path = None
         if path is None or not claim():
-            time.sleep(retry)
+            stop.wait(retry)
             continue
         try:
-            read_keys(path, port)
+            read_keys(path, port, stop)
         except OSError as exc:
             print(TAG + "error reading %s: %s" % (path, exc), flush=True)
+        if stop.is_set():
+            break
         print(TAG + "remote went away; waiting for it to come back", flush=True)
-        time.sleep(retry)
+        stop.wait(retry)
     release()
     return 0
 
