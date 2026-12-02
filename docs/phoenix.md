@@ -17,6 +17,9 @@ That is why the documentation is part of this and not an afterthought. An
 install that works for someone who already knows the project is not the same
 thing as one that works for someone who has just found it.
 
+The user-facing summary — what changed, requirements, known limits and how to
+upgrade — is in [release-notes.md](release-notes.md).
+
 ## What counts as done
 
 1. **Every control action is visible.** Pressing something says what happened,

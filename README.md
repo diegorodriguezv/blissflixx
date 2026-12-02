@@ -74,6 +74,9 @@ hardware; a Pi 5 decodes H.264 in software.
 
 **IMPORTANT: BlissFlixx installation requires Raspberry Pi OS 13 (trixie), desktop or lite**
 
+What changed in this release, and how to move an existing install onto it:
+[Phoenix release notes](docs/release-notes.md).
+
 BlissFlixx for current Raspberry Pi OS is developed on the `phoenix` branch:
 
     git clone -b phoenix https://github.com/diegorodriguezv/blissflixx.git
@@ -680,26 +683,32 @@ rather than being merged in silence. If nothing moved, nothing restarts and the
 page says what was already current. If something did move, the server restarts
 and every open tab says so while it does.
 
+The button follows the branch this checkout is on. Moving to Phoenix is a
+branch switch and one installer run first; see the
+[release notes](docs/release-notes.md#upgrading).
+
 To go back, reinstall the version it names: `./configure_py.sh`, or
 
     ./virtualenv/bin/pip install yt-dlp==<the version you want>
 
-## Moving an existing install onto this
+## Upgrading to Phoenix
 
-Nothing above changes anything by itself. An install made before yt-dlp became a
-package needs one step, because until it runs the virtualenv has no yt-dlp in it
-and nothing can resolve a video:
+Phoenix needs Raspberry Pi OS 13 (Trixie). An existing install moves with a
+branch switch and one installer run; `data/` is not touched:
 
-    ./configure_py.sh
+    cd ~/blissflixx
+    git fetch origin
+    git checkout phoenix
+    sudo ./configure.sh
+    ./configure.sh --check
 
-That installs yt-dlp, installs the application itself as an editable package
-(which is what gives the checkout its `blissflixx` command), and leaves the old
-`lib/yt-dlp` checkout alone -- which is
-deliberate, since deleting it is not something to do on somebody's machine
-without asking. It is harmless: nothing reads it, `.gitignore` still ignores it,
-and it can go whenever:
+A fresh clone works too: clone with `-b phoenix`, copy the old `data/` into the
+new checkout, then run the installer. From Bookworm there is no in-place
+upgrade: write a Trixie image and copy `data/` across.
 
-    rm -rf lib/yt-dlp
+What survives (`data/settings`, playlists, downloads, third-party plugins),
+what is rebuilt, and how to roll back are in the
+[Phoenix release notes](docs/release-notes.md#upgrading).
 
 For information about what extra plugins are available please check the [Plugin Development](https://github.com/blissland/blissflixx/wiki/Plugin-Development) section of the wiki.
 
