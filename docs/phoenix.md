@@ -35,10 +35,11 @@ thing as one that works for someone who has just found it.
 
 ## Memory budget
 
-What a play costs, measured on the two reference Pi 3s on 2026-12-01. Source:
-YouTube through yt-dlp's default format (H.264, up to 1080p). Sampled at idle, 30
-seconds into the play, and 8 seconds after stop. One sample per box; the numbers
-move with the source's resolution and with the network.
+What a play costs, measured on the two reference Pi 3s on 2026-12-01. Two
+sources: YouTube through yt-dlp's default format (H.264, up to 1080p), and a
+torrent of Big Buck Bunny (263 MB, 1080p H.264). Sampled at idle, 30 seconds
+into the play, and 8 seconds after stop. One sample per box and source; the
+numbers move with the source's resolution and with the network.
 
 **rpi64 — 905 MB, arm64, television off (headless)**
 
@@ -81,14 +82,32 @@ What the numbers say:
   returns CMA to 86 MB. After stop it recovers to 172 MB. The cache drop is not
   housekeeping; on this box it is the difference between a picture and
   `Failed to allocate LBM entry`.
-- **A torrent play adds the torrent stage**: libtorrent's cache is pinned at
-  16 MB in `bt_serve.py`, plus the pieces in flight. That was not part of this
-  sample, which used a YouTube source.
-- **A 512 MB board** has roughly 120 MB of processes for the player path plus
-  page cache, and a desktop on the same board would take another 150–200 MB. It
-  is not a place for 1080p plus XFCE; 720p on a console is the realistic shape.
-  There is no 512 MB Pi in the test set; the only 512 MB-class machine measured
-  is the Orange Pi Lite (485 MB), and it is not a supported target.
+- **A torrent play adds the torrent stage**: a second system-Python process
+  running libtorrent. Measured on the same 1080p source (Big Buck Bunny, 263 MB):
+
+  | | rpitv (armhf) | rpi64 (arm64) |
+  |---|---:|---:|
+  | `vlc` RSS | 53 | 54 |
+  | `bt_serve` RSS | 35 | 74 |
+  | `blissflixx` RSS | 37 | 90 |
+  | `blissflixx-cec` RSS | 17 | 11 |
+  | MemAvailable drop | 134 | 143 |
+  | CmaFree, idle → playing | 203 → 113 | 178 → 91 |
+  | swap in use | 0 | 32 |
+
+  The 64-bit `bt_serve` is about twice the 32-bit one. rpi64's server also
+  reads larger (90 against 37 MB), but that box has been up nine days, so
+  whether that is 64-bit pointers or accumulation is not settled. The Zero 2
+  W's Lite image is 32-bit, so the armhf column is the relevant one: about
+  **142 MB of processes** for a torrent play, against about
+  115 MB for YouTube. The 16 MB libtorrent cache is inside `bt_serve`; the
+  rest is Python, piece buffers and metadata.
+- **A 512 MB board** therefore has roughly 140 MB of processes for a torrent
+  play plus page cache, and a desktop on the same board would take another
+  150–200 MB. It is not a place for 1080p plus XFCE; 720p on a console is the
+  realistic shape. There is no 512 MB Pi in the test set; the only 512 MB-class
+  machine measured is the Orange Pi Lite (485 MB), and it is not a supported
+  target.
 
 The tuning constants behind this are already bounded: `WINDOW = 8` pieces of
 read-ahead, `LOW_AHEAD = 4`, a 16 MB libtorrent cache, and 8 seconds of VLC
