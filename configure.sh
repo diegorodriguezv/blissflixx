@@ -394,19 +394,6 @@ else
     rm -rf /usr/local/lib/node_modules/peerflix
     rm -f /usr/local/bin/peerflix
     stage "peerflix removed"
-
-    # Phoenix has no `lib` alias, no old-style plugin loader and no shim
-    # scripts. A box upgraded from an older version still carries the pieces
-    # that made them work; nothing reads them now, and leaving them makes it
-    # look as though editing them would matter. The plugin checkouts in
-    # plugins/ are the user's and are not touched.
-    rm -rf "$SCRIPT_DIR/lib/yt-dlp" "$SCRIPT_DIR/oldplugins"
-    rm -f "$SCRIPT_DIR/bin/cec_listener.py"
-    if [ -f "$SCRIPT_DIR/lib/__init__.py" ]; then
-        rm -f "$SCRIPT_DIR/lib/__init__.py"
-    fi
-    rmdir "$SCRIPT_DIR/lib" "$SCRIPT_DIR/bin" 2>/dev/null || true
-    stage "compatibility leftovers removed"
     
     # Configure python dependencies as the person the install is for: they own
     # the checkout, and a virtualenv built by root is not theirs to run.
@@ -468,6 +455,21 @@ else
     stage "checking what is usable"
     echo "Dependencies installed in $(elapsed $SECONDS)."
     echo ""
+
+    # Phoenix has no `lib` alias, no old-style plugin loader and no shim
+    # scripts. A box upgraded from an older version still carries the pieces
+    # that made them work; nothing reads them now, and leaving them makes it
+    # look as though editing them would matter. The plugin checkouts in
+    # plugins/ are the user's and are not touched. Removed at the end, after
+    # the virtualenv and the services have been written, so a failure earlier
+    # leaves an upgraded box working rather than half cleaned.
+    rm -rf "$SCRIPT_DIR/lib/yt-dlp" "$SCRIPT_DIR/oldplugins"
+    rm -f "$SCRIPT_DIR/bin/cec_listener.py"
+    if [ -f "$SCRIPT_DIR/lib/__init__.py" ]; then
+        rm -f "$SCRIPT_DIR/lib/__init__.py"
+    fi
+    rmdir "$SCRIPT_DIR/lib" "$SCRIPT_DIR/bin" 2>/dev/null || true
+    stage "compatibility leftovers removed"
 fi
 
 # The boot service. Installed by default: this is a television application, and
