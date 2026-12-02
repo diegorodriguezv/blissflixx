@@ -22,6 +22,23 @@ import pytest
 from blissflixx.player.vlcproc import VlcProcess
 from blissflixx.settings import save
 
+
+@pytest.fixture(autouse=True)
+def _no_sound_cards(monkeypatch):
+    """
+    What these tests check is the merge of the settings file, not the machine.
+
+    The player replaces a configured card that is absent here (the runtime
+    fallback, tested in test_hardware.py). On a Pi with vc4hdmi on it, an
+    arbitrary configured card would be replaced and the assertion would be
+    about the Pi rather than about the settings layer. No cards means nothing
+    to replace.
+    """
+    from blissflixx import hardware
+
+    monkeypatch.setattr(hardware, "sound_cards", lambda *args, **kwargs: [])
+
+
 FILE_OUT = "/tmp/blissflixx/bf.out"
 HTTP_OUT = "http://127.0.0.1:9696/movie.mkv"
 

@@ -32,6 +32,20 @@ SUBS = "/tmp/blissflixx/movie.srt"
 RC_SOCK = "/tmp/blissflixx/test-vlc.sock"
 
 
+@pytest.fixture(autouse=True)
+def _no_sound_cards(monkeypatch):
+    """
+    The command shape is what these tests check, not the test machine's cards.
+
+    A configured device that is absent on a Pi would be replaced by the runtime
+    fallback (tested in test_hardware.py), making the expected command depend
+    on where the suite runs. No cards means nothing to replace.
+    """
+    from blissflixx import hardware
+
+    monkeypatch.setattr(hardware, "sound_cards", lambda *args, **kwargs: [])
+
+
 def vlc(args, **config):
     return VlcProcess({**config}).build_command(args)
 
@@ -1068,6 +1082,7 @@ class TestVlcControl:
         server's stdin, which is at EOF, and the cli interface exits at once.
         """
         assert VlcProcess().stdin_pipe is True
+
 
 class _FakeStdin:
     """
@@ -2508,8 +2523,9 @@ class TestTheOpeningTitle:
 
         # A couple of gaps rather than all eight: this is about what is left on
         # the screen when the player never answers, not about how long it waits.
-        with m.patch.object(vlc, "_TITLE_QUESTION_GAPS", (0, 0)), m.patch.object(
-            vlc.time, "sleep"
+        with (
+            m.patch.object(vlc, "_TITLE_QUESTION_GAPS", (0, 0)),
+            m.patch.object(vlc.time, "sleep"),
         ):
             proc._show_opening_title()
 
@@ -2525,8 +2541,9 @@ class TestTheOpeningTitle:
 
         import blissflixx.player.vlcproc as vlc
 
-        with m.patch.object(vlc, "_TITLE_QUESTION_GAPS", (0,)), m.patch.object(
-            vlc.time, "sleep"
+        with (
+            m.patch.object(vlc, "_TITLE_QUESTION_GAPS", (0,)),
+            m.patch.object(vlc.time, "sleep"),
         ):
             proc._show_opening_title()
 
@@ -2559,9 +2576,10 @@ class TestTheOpeningTitle:
         proc._read_number = lambda verb: answers.pop(0) if answers else 1536.0
         proc.build_command({"outfile": "http://x/stream", "title": "A Torrent"})
 
-        with m.patch.object(
-            vlc, "_TITLE_QUESTION_GAPS", (1, 1, 1, 1, 1)
-        ), m.patch.object(vlc.time, "sleep"):
+        with (
+            m.patch.object(vlc, "_TITLE_QUESTION_GAPS", (1, 1, 1, 1, 1)),
+            m.patch.object(vlc.time, "sleep"),
+        ):
             proc._show_opening_title()
 
         assert shown == ["A Torrent", "A Torrent (25:36)"], shown
@@ -2635,8 +2653,9 @@ class TestTheOpeningTitle:
         proc._read_number = lambda verb: 7742.0 if verb == "get_length" else None
         proc.build_command({"outfile": "/tmp/a.mkv", "title": "Lanterns S01E08"})
 
-        with m.patch.object(vlc, "_TITLE_QUESTION_GAPS", (0,)), m.patch.object(
-            vlc.time, "sleep"
+        with (
+            m.patch.object(vlc, "_TITLE_QUESTION_GAPS", (0,)),
+            m.patch.object(vlc.time, "sleep"),
         ):
             proc._show_opening_title()
 

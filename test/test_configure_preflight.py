@@ -41,7 +41,13 @@ ID_LIKE=debian
 
 
 def _run(
-    tmp_path, function, arch="armv7l", os_release=TRIXIE, model=None, extra_env=None
+    tmp_path,
+    function,
+    arch="armv7l",
+    os_release=TRIXIE,
+    model=None,
+    extra_env=None,
+    cwd=None,
 ):
     """Run one preflight function with a made-up machine."""
     bindir = tmp_path / "bin"
@@ -76,6 +82,7 @@ def _run(
         capture_output=True,
         text=True,
         env=env,
+        cwd=cwd,
     )
 
 
@@ -379,6 +386,7 @@ def _report(tmp_path, model=PI3, os_release=TRIXIE, venv=None, **tree):
             "PREFLIGHT_ROOT": str(root),
             "PREFLIGHT_VENV_PYTHON": str(python),
         },
+        cwd=str(tmp_path),
     )
 
 
@@ -449,7 +457,11 @@ class TestTheCommand:
         assert answer.returncode == 0, answer.stderr
         assert "BlissFlixx hardware check" in answer.stdout
         assert "must be run using sudo" not in answer.stdout
-        assert "Machine: x86_64 development machine" in answer.stdout
+        # This runs on whatever box the suite is on, so only the shape of the
+        # report is asserted, not the development host's name.
+        assert "  Machine: " in answer.stdout
+        assert "  System:  " in answer.stdout
+        assert "  Player:  " in answer.stdout
 
     def test_check_refuses_to_share_the_command_line(self):
         answer = _script("--check", "-uninstall")
