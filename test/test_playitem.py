@@ -257,6 +257,14 @@ class TestImdbSearch:
         assert action["label"] == ""
         assert action["hint"] == "Search IMDb"
 
+    def test_a_torrent_download_endpoint_also_carries_it(self):
+        d = PlayItem(
+            "Dead Dollar (2026)",
+            "/i",
+            "https://yts.pw/torrent/download/" + "A" * 40 + "?bf_torr_idx=-1",
+        ).to_dict()
+        assert any(a["type"] == "imdbsearch" for a in d["actions"])
+
     def test_everything_else_does_not(self):
         """
         A channel row's title is already the thing itself; searching IMDb for

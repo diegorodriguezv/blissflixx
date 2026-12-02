@@ -35,6 +35,13 @@ class TestIsTorrent:
     def test_path_ending_in_torrent_ignores_query(self):
         assert is_torrent("http://example.com/x.torrent?bf_torr_idx=2")
 
+    def test_a_download_endpoint_with_the_file_index_is_a_torrent(self):
+        # YTS hands out /torrent/download/<hash>?bf_torr_idx=-1: no .torrent
+        # in the path, but the row is a torrent (and needs its IMDb action).
+        assert is_torrent(
+            "https://yts.pw/torrent/download/" + HASH + "?bf_torr_idx=-1"
+        )
+
 
 class TestSetTorridx:
     def test_adds_param_to_clean_url(self):

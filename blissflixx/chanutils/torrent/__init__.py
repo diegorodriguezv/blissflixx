@@ -21,8 +21,10 @@ def is_torrent(url):
     obj = urllib.parse.urlparse(url)
     if obj.path.endswith(".torrent") or url.startswith("magnet:"):
         return True
-    else:
-        return False
+    # A channel can hand out its own download endpoint with the file index
+    # already attached -- YTS's /torrent/download/<hash>?bf_torr_idx=-1 -- which
+    # is a torrent row even though the path has no .torrent in it.
+    return torrent_idx(url) is not None
 
 
 def torrent_idx(url):
