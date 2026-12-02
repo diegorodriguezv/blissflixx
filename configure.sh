@@ -738,8 +738,9 @@ _contents
 fi
 
 if [ "$REJOIN" = 1 ]; then
-    systemctl stop rejoin.service
-    systemctl disable rejoin.service
+    # Absent on a first install; the errors are not a failure.
+    systemctl stop rejoin.service 2>/dev/null || true
+    systemctl disable rejoin.service 2>/dev/null || true
   cat << _contents > /etc/systemd/system/rejoin.service
 [Unit]
 Description=Rejoin, a wifi connection repair service
