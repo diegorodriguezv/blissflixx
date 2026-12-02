@@ -32,7 +32,6 @@ def settings():
         "title": title or DEFAULT_TITLE,
         "default_title": DEFAULT_TITLE,
         "max_height": quality.max_height(),
-        "max_height_options": list(quality.ALLOWED),
     }
 
 
@@ -56,8 +55,3 @@ def set_settings(values=None):
             raise ApiError(str(error))
     save(_FILE, data)
     return settings()
-
-
-def set_title(title=None):
-    """The one-option form, for a caller that only has a name."""
-    return set_settings({"title": title})

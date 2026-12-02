@@ -26,7 +26,7 @@ class TestTheTitle:
         assert answer["title"] == "BlissFlixx"
 
     def test_it_is_trimmed(self, settings):
-        answer = system.set_title("  Living room  ")
+        answer = system.set_settings({"title": "  Living room  "})
         assert answer["title"] == "Living room"
 
     def test_a_title_that_is_too_long_is_refused(self, settings):
@@ -74,9 +74,6 @@ class TestTheQualityCeiling:
 
     def test_the_default_is_best_available(self, settings):
         assert system.settings()["max_height"] == 0
-
-    def test_the_interface_gets_the_allowed_values(self, settings):
-        assert system.settings()["max_height_options"] == [0, 480, 720, 1080]
 
     def test_it_can_be_changed(self, settings):
         answer = system.set_settings({"max_height": 720})
