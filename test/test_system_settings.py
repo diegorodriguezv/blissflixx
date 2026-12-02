@@ -63,3 +63,50 @@ class TestTheInterface:
         assert "BLISSFLIXX" not in bar
         assert "document.title = title" in bar
         assert "se_title_changed" in bar
+
+
+class TestTheQualityCeiling:
+    """
+    The maximum-quality option, beside the title. Zero means best available;
+    any other value is a ceiling the player and the channels respect where the
+    source offers a choice.
+    """
+
+    def test_the_default_is_best_available(self, settings):
+        assert system.settings()["max_height"] == 0
+
+    def test_the_interface_gets_the_allowed_values(self, settings):
+        assert system.settings()["max_height_options"] == [0, 480, 720, 1080]
+
+    def test_it_can_be_changed(self, settings):
+        answer = system.set_settings({"max_height": 720})
+        assert answer["max_height"] == 720
+        settings._cache.clear()
+        assert settings.load("system")["max_height"] == 720
+
+    def test_a_number_from_the_form_is_accepted(self, settings):
+        assert system.set_settings({"max_height": "480"})["max_height"] == 480
+
+    def test_a_height_that_is_not_offered_is_refused(self, settings):
+        with pytest.raises(ApiError):
+            system.set_settings({"max_height": 999})
+
+    def test_something_that_is_not_a_number_is_refused(self, settings):
+        with pytest.raises(ApiError):
+            system.set_settings({"max_height": "small"})
+
+    def test_the_title_and_the_ceiling_are_saved_together(self, settings):
+        answer = system.set_settings(
+            {"title": "Living room", "max_height": 1080}
+        )
+        assert (answer["title"], answer["max_height"]) == ("Living room", 1080)
+
+    def test_the_options_page_has_the_field(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        page = (root / "html" / "pages" / "sysoptions.html").read_text()
+        assert 'name="f_quality"' in page
+        assert "max_height" in page
+        assert "Best available" in page
+        assert "720" in page

@@ -373,7 +373,8 @@ The settings page contains:
 - **UPDATE** — pull the latest release and restart the server. If you come
   across a problem, update first: it may already be fixed.
 - **SHUTDOWN** and **REBOOT** — power actions.
-- **SYSTEM OPTIONS** — the title on the bar, and the default subtitle language.
+- **SYSTEM OPTIONS** — the title on the bar, the default subtitle language, and
+  the maximum video quality.
 - **Channel settings** — opened from a channel's Settings button in **Manage
   Channels**.
 
@@ -384,6 +385,11 @@ The settings page contains:
   in `data/settings/system`.
 - **Default subtitle language** — used by channels that do not choose one of
   their own. Stored in `data/settings/subtitles`.
+- **Maximum video quality** — a ceiling of Best available, 1080p, 720p or 480p.
+  It is used where the source offers a choice: the YouTube/yt-dlp format, the
+  YTS film torrent and the iptv-org mirrors. A film that only exists above the
+  ceiling still plays; the setting never hides a title. Stored in
+  `data/settings/system` beside the title.
 
 ### Channel settings
 

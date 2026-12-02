@@ -30,6 +30,21 @@
           </p>
         </div>
 
+        <div class="form-group">
+          <label for="bf-quality">Maximum video quality</label>
+          <select id="bf-quality" name="f_quality" class="form-control">
+            <option value="0" __selected={ maxHeight == 0 }>Best available</option>
+            <option value="1080" __selected={ maxHeight == 1080 }>Up to 1080p</option>
+            <option value="720" __selected={ maxHeight == 720 }>Up to 720p</option>
+            <option value="480" __selected={ maxHeight == 480 }>Up to 480p</option>
+          </select>
+          <p class="help-block">
+            A ceiling, not a filter: used where the source offers a choice
+            (YouTube, film torrents, television mirrors), and a film that only
+            exists above it still plays.
+          </p>
+        </div>
+
         <button type="submit" class="btn btn-primary btn-spacer-right">Save</button>
         <span show={ saved } class="search-note">Saved.</span>
       </form>
@@ -40,6 +55,7 @@
     var self = this
     self.title = ''
     self.lang = 'eng'
+    self.maxHeight = 0
     self.languages = []
     self.loading = true
     self.saving = false
@@ -67,6 +83,7 @@
     Utils.rpc('system', 'settings', null, function(err, data) {
       if (err) return failed(err)
       self.title = data.title
+      self.maxHeight = data.max_height || 0
       loaded()
     })
 
@@ -82,13 +99,14 @@
       if (self.saving) return
       self.saving = true
       self.saved = false
-      Utils.rpc('system', 'set_settings', {values: {title: self.f_title.value}}, function(err, data) {
+      Utils.rpc('system', 'set_settings', {values: {title: self.f_title.value, max_height: parseInt(self.f_quality.value, 10)}}, function(err, data) {
         if (err) {
           self.saving = false
           self.errorMsg = Utils.decodeURI(err)
           return self.update()
         }
         self.title = data.title
+        self.maxHeight = data.max_height || 0
         RiotControl.trigger('se_title_changed', data.title)
         Utils.rpc('subtitles', 'set_language', {lang: self.f_lang.value}, function(err2, data2) {
           self.saving = false

@@ -613,3 +613,53 @@ class TestTheClientChain:
         assert "flat" in tag
         assert "__disabled" in tag
         assert "MANY" in tag
+
+
+class TestTheQualityCeiling:
+    """
+    A maximum quality reorders the mirrors: sources within it are tried first,
+    larger ones stay as fallbacks. Nothing is removed, so a channel whose only
+    source is 1080p still plays.
+    """
+
+    def test_720_sources_come_before_1080(self, settings):
+        from blissflixx.settings import save
+
+        save("system", {"max_height": 720})
+        data = [
+            stream("c", "C", "http://a/576", "576p"),
+            stream("c", "C", "http://a/720", "720p"),
+            stream("c", "C", "http://a/1080", "1080p"),
+        ]
+        assert urls(rows(data)[0]) == ["http://a/720", "http://a/576", "http://a/1080"]
+
+    def test_a_channel_with_only_1080p_still_plays(self, settings):
+        from blissflixx.settings import save
+
+        save("system", {"max_height": 720})
+        data = [stream("c", "C", "http://a/1080", "1080p")]
+        assert urls(rows(data)[0]) == ["http://a/1080"]
+
+    def test_a_480_ceiling_takes_the_smallest_above_it_first(self, settings):
+        from blissflixx.settings import save
+
+        save("system", {"max_height": 480})
+        data = [
+            stream("c", "C", "http://a/1080", "1080p"),
+            stream("c", "C", "http://a/720", "720p"),
+            stream("c", "C", "http://a/576", "576p"),
+        ]
+        assert urls(rows(data)[0]) == [
+            "http://a/576",
+            "http://a/720",
+            "http://a/1080",
+        ]
+
+    def test_every_mirror_survives(self, settings):
+        from blissflixx.settings import save
+
+        save("system", {"max_height": 480})
+        data = [
+            stream("c", "C", "http://a/%d" % i, "1080p") for i in range(4)
+        ]
+        assert len(urls(rows(data)[0])) == 4

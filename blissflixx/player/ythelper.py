@@ -146,20 +146,30 @@ def resolve(url):
 #: and then ends the input, so the film "finishes" after a second. Reddit also
 #: offers the same picture as a plain https mp4; it just ranks lower by bitrate,
 #: which is why naming the protocol is what picks it.
-_PAIRED = (
-    "bestvideo[height<=1080][vcodec^=avc1][protocol^=http]+bestaudio[ext=m4a]"
-    "/bestvideo[height<=1080][vcodec^=avc1]+bestaudio[ext=m4a]"
-    "/bestvideo[height<=1080][vcodec^=avc1]+bestaudio"
-    "/best[height<=1080][vcodec^=avc1]"
-    "/best"
-)
+#: The height in every branch comes from the installation's maximum-quality
+#: setting. The last "/best" deliberately has no height: a source that only
+#: offers something above the ceiling still plays.
+_MAX_HEIGHT = 1080
 
 
-def get_format(url):
+def _paired(max_height):
+    return (
+        "bestvideo[height<=%d][vcodec^=avc1][protocol^=http]+bestaudio[ext=m4a]"
+        "/bestvideo[height<=%d][vcodec^=avc1]+bestaudio[ext=m4a]"
+        "/bestvideo[height<=%d][vcodec^=avc1]+bestaudio"
+        "/best[height<=%d][vcodec^=avc1]"
+        "/best"
+    ) % (max_height, max_height, max_height, max_height)
+
+
+def get_format(url, max_height=0):
     if BBC_URL.match(url):
         # Don't download hd 1280 x 720 but the next best quality
         # (usually 832 x 468): the BBC's higher rendition was measurably less
         # reliable to download to the end, so the lower one is the better bet.
+        # A ceiling below 720 is still honoured.
+        if max_height and max_height < 720:
+            return "best[height<=%d]" % max_height
         return "best[height<720]"
     elif JWPLAYER_URL.match(url):
         # Ask for a progressive file rather than an HLS variant playlist.
@@ -174,4 +184,4 @@ def get_format(url):
     # included. It used to be "(mp4)" for those and a bare "best" for the
     # rest; both meant "one URL", which was the pipeline's limit rather than
     # the source's.
-    return _PAIRED
+    return _paired(min(max_height or _MAX_HEIGHT, _MAX_HEIGHT))

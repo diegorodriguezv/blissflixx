@@ -3,6 +3,7 @@ import os
 import re
 import sys
 
+from .. import quality
 from ..paths import COOKIES_PATH
 from . import nodejs, ythelper
 from .processpipe import ExternalProcess, ProcessException
@@ -191,7 +192,7 @@ class YoutubeDlProcess(ExternalProcess):
             cmd.append(marker + ":" + template)
 
         cmd.append("--format")
-        cmd.append(ythelper.get_format(url))
+        cmd.append(ythelper.get_format(url, quality.max_height()))
         cmd.append(url)
         return cmd
 

@@ -177,6 +177,18 @@ class TestYoutubeDl:
         assert "av01" not in fmt, fmt
         assert "vp9" not in fmt, fmt
 
+    def test_the_quality_setting_reaches_the_format(self, settings):
+        from blissflixx.settings import save
+
+        save("system", {"max_height": 720})
+        cmd = YoutubeDlProcess(YT_URL)._get_cmd({})
+        fmt = cmd[cmd.index("--format") + 1]
+        assert "[height<=720]" in fmt, fmt
+        assert "[height<=1080]" not in fmt, fmt
+        # Still ends with the unconstrained fallback, so a source with only a
+        # higher rendition plays rather than failing.
+        assert fmt.endswith("/best"), fmt
+
     def test_a_techcrunch_article_is_exchanged_for_its_media(self, monkeypatch):
         """
         A TechCrunch video post is an article page, and the article page is not

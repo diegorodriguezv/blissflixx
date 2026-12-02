@@ -93,3 +93,46 @@ class TestGetFormat:
     )
     def test_youtube_url_shapes(self, url):
         assert get_format(url) == self.YOUTUBE
+
+
+class TestTheQualityCeiling:
+    """
+    get_format's second argument is the installation's maximum height. The
+    format chain asks for that height, but the last fallback (/best) has none:
+    a source that only has something above the ceiling must still play.
+    """
+
+    URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+    @staticmethod
+    def _chain(height):
+        return (
+            "bestvideo[height<=%d][vcodec^=avc1][protocol^=http]+bestaudio[ext=m4a]"
+            "/bestvideo[height<=%d][vcodec^=avc1]+bestaudio[ext=m4a]"
+            "/bestvideo[height<=%d][vcodec^=avc1]+bestaudio"
+            "/best[height<=%d][vcodec^=avc1]"
+            "/best"
+        ) % (height, height, height, height)
+
+    def test_720_limits_every_choice_but_the_last(self):
+        expression = get_format(self.URL, 720)
+        assert expression == self._chain(720)
+        assert expression.endswith("/best")
+        assert "[height<=1080]" not in expression
+
+    def test_480_is_honoured(self):
+        assert get_format(self.URL, 480) == self._chain(480)
+
+    def test_the_hardware_ceiling_still_applies(self):
+        # A hand-edited setting cannot ask for something this box cannot show.
+        assert get_format(self.URL, 2160) == self._chain(1080)
+
+    def test_a_bbc_ceiling_below_720_is_honoured(self):
+        assert get_format("https://www.bbc.co.uk/iplayer/episode/b0000001", 480) == (
+            "best[height<=480]"
+        )
+
+    def test_a_bbc_ceiling_at_or_above_720_keeps_the_tested_choice(self):
+        assert get_format("https://www.bbc.co.uk/iplayer/episode/b0000001", 720) == (
+            "best[height<720]"
+        )

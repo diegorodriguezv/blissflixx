@@ -5,6 +5,7 @@ about how this installation presents itself, and the first of them is the name
 on the bar and in the browser tab.
 """
 
+from .. import quality
 from ..settings import load, save
 from .common import ApiError
 
@@ -27,7 +28,12 @@ def _stored():
 def settings():
     """The effective system options, with the default filled in."""
     title = str(_stored().get("title") or "").strip()
-    return {"title": title or DEFAULT_TITLE, "default_title": DEFAULT_TITLE}
+    return {
+        "title": title or DEFAULT_TITLE,
+        "default_title": DEFAULT_TITLE,
+        "max_height": quality.max_height(),
+        "max_height_options": list(quality.ALLOWED),
+    }
 
 
 def set_settings(values=None):
@@ -43,6 +49,11 @@ def set_settings(values=None):
             )
         # Empty means "use the default", which is what a cleared field says.
         data["title"] = title
+    if "max_height" in values:
+        try:
+            data["max_height"] = quality.checked(values["max_height"])
+        except ValueError as error:
+            raise ApiError(str(error))
     save(_FILE, data)
     return settings()
 

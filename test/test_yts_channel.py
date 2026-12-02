@@ -78,3 +78,50 @@ class TestTheRowSaysWhatItIs:
         item = yts._extract(self._payload()).to_dict()[0]
         assert item["subtitle"].startswith("1080p · ")
         assert "Seeds: 9" in item["subtitle"]
+
+
+class TestTheQualityCeiling:
+    """
+    The installation's maximum quality reorders the choice; it never makes a
+    film disappear. A release with only 1080p still plays on a 720p ceiling.
+    """
+
+    def _payload(self, qualities):
+        return {
+            "data": {
+                "movies": [
+                    {
+                        "title_long": "A Film (2026)",
+                        "medium_cover_image": "https://img.yts.lt/a/medium-cover.jpg",
+                        "rating": "7.0",
+                        "imdb_code": "tt1234567",
+                        "torrents": [
+                            torrent(q, 1500 if q == "1080p" else 700)
+                            for q in qualities
+                        ],
+                    }
+                ]
+            }
+        }
+
+    def test_720_is_preferred_when_it_exists(self, settings):
+        from blissflixx.settings import save
+
+        save("system", {"max_height": 720})
+        item = yts._extract(self._payload(["720p", "1080p"])).to_dict()[0]
+        assert item["url"].startswith("https://yts.example/720p")
+        assert item["subtitle"].startswith("720p")
+
+    def test_a_film_only_in_1080p_still_plays(self, settings):
+        from blissflixx.settings import save
+
+        save("system", {"max_height": 720})
+        item = yts._extract(self._payload(["1080p"])).to_dict()[0]
+        assert item["url"].startswith("https://yts.example/1080p")
+
+    def test_a_480_ceiling_takes_720_before_1080(self, settings):
+        from blissflixx.settings import save
+
+        save("system", {"max_height": 480})
+        item = yts._extract(self._payload(["720p", "1080p"])).to_dict()[0]
+        assert item["url"].startswith("https://yts.example/720p")

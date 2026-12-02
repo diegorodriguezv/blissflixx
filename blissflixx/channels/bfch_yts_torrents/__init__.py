@@ -1,3 +1,4 @@
+from blissflixx import quality
 from blissflixx.api.torrent import TorrentPlayItem
 from blissflixx.chanutils import get_json, movie_title_year
 from blissflixx.chanutils.torrent import subtitle
@@ -139,7 +140,7 @@ def _extract(data):
     for r in rtree:
         if "torrents" not in r:
             continue
-        torrent = _choose(r["torrents"])
+        torrent = _choose(r["torrents"], quality.max_height())
         title = r["title_long"]
         img = r["medium_cover_image"]
         # Proxy
@@ -177,16 +178,35 @@ def _extract(data):
 #: down, not the default. 2160p is left out because a Pi 3 cannot decode it.
 _PREFERRED = ("1080p", "720p")
 
+#: The heights in those labels, for ordering against the installation ceiling.
+_HEIGHTS = {"2160p": 2160, "4K": 2160, "1080p": 1080, "720p": 720, "480p": 480}
 
-def _choose(torrlist):
+
+def _choice_order(max_height):
+    """
+    The qualities to try, given the installation's ceiling.
+
+    Under the ceiling comes first, best first; above it follows, smallest
+    first, so a 480p ceiling takes 720p rather than 1080p when those are the
+    only two a release has. A film is never hidden for being too large.
+    """
+    if not max_height:
+        return _PREFERRED
+    under = [q for q in _PREFERRED if _HEIGHTS.get(q, 0) <= max_height]
+    over = [q for q in _PREFERRED if _HEIGHTS.get(q, 0) > max_height]
+    return tuple(under + sorted(over, key=lambda q: _HEIGHTS.get(q, 0)))
+
+
+def _choose(torrlist, max_height=0):
     """
     The torrent to play, preferring 1080p over a smaller file.
 
     This used to take the smallest torrent, which is 720p whenever a release has
     both -- a lower quality, and often fewer seeds as well: measured on one
-    film, 720p had 2 seeds where 1080p had 9.
+    film, 720p had 2 seeds where 1080p had 9. The installation's maximum
+    quality reorders that preference; it does not remove a release.
     """
-    for quality in _PREFERRED:
+    for quality in _choice_order(max_height):
         for torrent in torrlist:
             if torrent.get("quality") == quality:
                 return torrent
