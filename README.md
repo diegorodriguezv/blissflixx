@@ -134,6 +134,11 @@ Install the dependencies but not the boot service. For a checkout you start by
 hand; a normal install starts when the box does. `-boot` is still accepted and
 asks for what already happens. Use one or the other, not both.
 
+The CEC unit, the polkit rule for the power buttons and the restart helper are
+installed with that service, so `--no-boot` leaves them out as well. The
+interface still plays; the power buttons and the TV remote need a normal
+install.
+
 * `-blank`
 
 Configure screen blanking:
@@ -170,8 +175,10 @@ and nothing else; `sudo ./configure.sh -only -boot` rewrites the boot service.
 
 * `-no-players`
 
-Skips installing the player, for when it is already present or you want a
-smaller install. Everything else is installed as usual.
+Skips installing the player packages, for a box that already has VLC. The
+install still verifies that `cvlc` and its plugins are present, because the
+application cannot run without them; a box with no player stops at that check
+rather than finishing without one.
 
 * `-rejoin`
 

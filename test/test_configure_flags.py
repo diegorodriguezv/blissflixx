@@ -68,3 +68,21 @@ class TestExactMatching:
             'NO_PLAYERS=0',
         ):
             assert switch in source
+
+
+class TestUninstallAlone:
+    """
+    -uninstall exits before the install blocks, so any option beside it would
+    be silently ignored. Like --check, it is refused rather than half-done.
+    """
+
+    def test_it_refuses_to_share_the_command_line(self):
+        answer = _run("-uninstall", "-blank")
+        assert answer.returncode == 2
+        assert "Use -uninstall on its own" in answer.stderr
+
+    def test_on_its_own_it_reaches_the_root_check(self):
+        # Run without sudo: the refusal being tested is not the one that stops it.
+        answer = _run("-uninstall")
+        assert "must be run using sudo" in answer.stdout
+        assert "Use -uninstall on its own" not in answer.stderr

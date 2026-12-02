@@ -112,6 +112,16 @@ if [ "$CHECK" = 1 ] &&
     exit 2
 fi
 
+# -uninstall is removal, not something to combine with an install option: it
+# exits before the install blocks, so the other option would be silently
+# ignored.
+if [ "$UNINSTALL" = 1 ] &&
+   { [ "$BLANK" = 1 ] || [ "$REJOIN" = 1 ] || [ "$BOOT" = 1 ] ||
+     [ "$NO_BOOT" = 1 ] || [ "$ONLY" = 1 ] || [ "$NO_PLAYERS" = 1 ]; }; then
+    echo "Use -uninstall on its own." 1>&2
+    exit 2
+fi
+
 # Where this script is, and the checks it shares with -check. Before the root
 # test: --check is a report, and reading /proc does not need to change the
 # machine.
