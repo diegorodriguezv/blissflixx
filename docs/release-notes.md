@@ -72,7 +72,7 @@ document describes what is in it.
 - A flat Python package with console entry points, an editable install, and an
   installer that rebuilds it; the updater reinstalls after a pull.
 - Settings are written atomically and re-read when they change on disk.
-- The test suite is 1835 tests, run green on armhf, arm64 and x86.
+- The test suite is 1836 tests, run green on armhf, arm64 and x86.
 
 ## Requirements and breaking changes
 
@@ -184,7 +184,7 @@ These are limits, not bugs waiting for a fix:
 
 ## Verification
 
-At this release: 1835 tests passed on armhf, arm64 and x86 (one live-network
+At this release: 1836 tests passed on armhf, arm64 and x86 (one live-network
 test deselected); install, `--check`, `-uninstall`/restore, `-blank`,
 `-rejoin`, the five interface paths (play, playlists, subtitles, View Files,
 IMDb), a live torrent, and the memory budget were exercised on the reference
