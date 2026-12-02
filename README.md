@@ -726,13 +726,22 @@ what is rebuilt, and how to roll back are in the
 
 For information about what extra plugins are available please check the [Plugin Development](https://github.com/blissland/blissflixx/wiki/Plugin-Development) section of the wiki.
 
+# License
+
+BlissFlixx is distributed under the **GNU General Public License, version 2**;
+see [`LICENSE`](LICENSE). The bundled third-party assets — Bootstrap, Riot,
+webui-popover, cache.js, SinglePaged, Font Awesome, Tabler Icons — and their
+licenses are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
 # Credits
 
 BlissFlixx relies on the following projects to do all the heavy lifting:
 
- - yt-dlp for media extraction: https://github.com/yt-dlp/yt-dlp
- - libtorrent for torrent streaming: https://libtorrent.org/
- - SinglePaged jekyll theme for the website: https://github.com/t413/SinglePaged
+ - yt-dlp for media extraction (Unlicense): https://github.com/yt-dlp/yt-dlp
+ - libtorrent for torrent streaming (BSD-3-Clause): https://libtorrent.org/
+ - SinglePaged jekyll theme for the website (MIT): https://github.com/t413/SinglePaged
+ - Riot.js 2.0.12 (MIT), Bootstrap 3 (MIT), webui-popover (MIT), cache.js (MIT)
+ - Font Awesome 4.x (SIL OFL 1.1 for the font, MIT for the CSS), Tabler Icons (MIT)
 
 ## Previously used software
 
