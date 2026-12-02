@@ -191,13 +191,20 @@ def _wanted_language(config):
     return str(value)
 
 
+#: YTS uses both codes for English in its catalogue, and its own menu lists
+#: "en" and "eng" separately. To anyone choosing "English" they are one thing.
+_ENGLISH = {"en", "eng"}
+
+
 def _matches_language(movie, language):
     """Whether a movie is in the chosen language."""
     if not language:
         return True
-    code = str(movie.get("language") or "")
+    code = str(movie.get("language") or "").lower()
+    if language == "en":
+        return code in _ENGLISH
     if language == "foreign":
-        return code != "en"
+        return code not in _ENGLISH
     return code == language
 
 

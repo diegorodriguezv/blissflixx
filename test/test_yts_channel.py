@@ -164,6 +164,26 @@ class TestLanguage:
         rows = yts._extract(payload, "fr").to_dict()
         assert [row["title"] for row in rows] == ["French"]
 
+    def test_english_means_both_codes_yts_uses(self):
+        """The catalogue has "en" and "eng"; its menu lists them separately."""
+        payload = {
+            "data": {
+                "movies": [
+                    movie("English", "en"),
+                    movie("English too", "eng"),
+                    movie("French", "fr"),
+                ]
+            }
+        }
+        english = [
+            row["title"] for row in yts._extract(payload, "en").to_dict()
+        ]
+        foreign = [
+            row["title"] for row in yts._extract(payload, "foreign").to_dict()
+        ]
+        assert set(english) == {"English", "English too"}
+        assert foreign == ["French"]
+
     def test_foreign_is_everything_that_is_not_english(self):
         payload = {
             "data": {
