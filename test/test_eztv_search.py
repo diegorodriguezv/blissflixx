@@ -438,6 +438,81 @@ class TestSearch:
         assert calls == [eztv._TVMAZE_LOOKUP]
         assert rows[0].subs["imdb"] == "tt1190634"
 
+    def test_imdb_suggestions_are_the_fallback(self, monkeypatch):
+        """TVMaze has no match; IMDb's own catalogue still names the show."""
+        def fake(url, **kwargs):
+            if url == eztv._TVMAZE_SEARCH:
+                return []
+            if "suggestion" in url:
+                return {
+                    "d": [
+                        {
+                            "id": "tt0306414",
+                            "l": "The Wire",
+                            "y": 2002,
+                            "q": "TV series",
+                        }
+                    ]
+                }
+            if url == eztv._TVMAZE_LOOKUP:
+                return {
+                    "name": "The Wire",
+                    "image": {"medium": "https://img/wire.jpg"},
+                }
+            raise AssertionError(url)
+
+        monkeypatch.setattr(eztv, "get_json", fake)
+        monkeypatch.setattr(
+            eztv, "_episodes", lambda imdb: [torrent("The Wire S01E01", imdb=imdb)]
+        )
+        rows = eztv.search("the wire").to_list()
+        assert [row.title for row in rows] == ["The Wire S01E01"]
+        assert rows[0].img == "https://img/wire.jpg"
+
+    def test_imdb_suggestions_put_series_before_films(self, monkeypatch):
+        def fake(url, **kwargs):
+            if url == eztv._TVMAZE_SEARCH:
+                return []
+            if "suggestion" in url:
+                return {
+                    "d": [
+                        {
+                            "id": "tt10451914",
+                            "l": "Outside the Wire",
+                            "y": 2021,
+                            "q": "movie",
+                        },
+                        {
+                            "id": "tt0306414",
+                            "l": "The Wire",
+                            "y": 2002,
+                            "q": "TV series",
+                        },
+                        # A person or character has no kind and is not a title.
+                        {"id": "nm13624706", "l": "The Wire", "q": None},
+                    ]
+                }
+            raise AssertionError(url)
+
+        monkeypatch.setattr(eztv, "get_json", fake)
+        monkeypatch.setattr(
+            eztv, "_episodes", lambda imdb: pytest.fail("a picker asks EZTV nothing")
+        )
+        rows = eztv.search("the wire").to_list()
+        assert [row.title for row in rows] == ["The Wire", "Outside the Wire"]
+        assert "2002" in rows[0].subtitle
+        assert "TV series" in rows[0].subtitle
+
+    def test_imdb_without_answers_is_still_no_match(self, monkeypatch):
+        def fake(url, **kwargs):
+            return [] if url == eztv._TVMAZE_SEARCH else {"d": []}
+
+        monkeypatch.setattr(eztv, "get_json", fake)
+        with pytest.raises(ApiError) as caught:
+            eztv.search("qwertyuiopasdfgh")
+        assert caught.value.status == 404
+        assert "No show found" in str(caught.value)
+
     def test_no_match_is_an_error(self, monkeypatch):
         monkeypatch.setattr(eztv, "get_json", lambda url, **kwargs: [])
         with pytest.raises(ApiError) as caught:

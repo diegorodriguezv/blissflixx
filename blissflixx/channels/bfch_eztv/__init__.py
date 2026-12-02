@@ -17,9 +17,11 @@ So the channel is built the way EZTV is used: a show, then its episodes.
   release name and an icon.
 - Genres, types and countries come from TVMaze's show browser, which can be
   read without a key. Picking one opens that show's EZTV episodes by IMDb id.
-- A title search resolves with TVMaze. One match opens its episodes; several
-  matches are a picker, because "harry potter" is a not-yet-aired series and a
-  baking show, and guessing between them is how a search finds nothing.
+- A title search resolves with TVMaze, and falls back to IMDb's own title
+  suggestions when TVMaze has no match -- the catalogue EZTV's ids come from.
+  One match opens its episodes; several matches are a picker, because "harry
+  potter" is a not-yet-aired series and a baking show, and guessing between
+  them is how a search finds nothing.
 
 Show rows carry showmore:// links; the show page lists the episodes most
 seeded first, every row wearing the show's poster. Episode rows carry the IMDb
@@ -31,6 +33,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 from blissflixx.api.common import ApiError
 from blissflixx.api.torrent import TorrentPlayItem, icon_for_title
@@ -61,6 +64,11 @@ _TVMAZE_BROWSE = "https://www.tvmaze.com/shows"
 #: TVMaze's lookup by IMDb id, for a show's poster and proper name. EZTV
 #: carries neither: every screenshot field in its API is empty.
 _TVMAZE_LOOKUP = "https://api.tvmaze.com/lookup/shows"
+
+#: IMDb's own title suggestions, the fallback when TVMaze has no match. It is
+#: the catalogue EZTV's ids come from, so it knows shows TVMaze does not; the
+#: query goes in the path, percent-encoded, not as a parameter.
+_IMDB_SUGGEST = "https://v3.sg.media-imdb.com/suggestion/x/%s.json"
 
 #: A pasted id, with or without the tt. EZTV wants the digits.
 _IMDB_RE = re.compile(r"^(?:tt)?(\d{3,})$", re.IGNORECASE)
@@ -643,6 +651,45 @@ def _search_matches(q):
     return matches
 
 
+def _imdb_suggestions(q):
+    """
+    IMDb's title matches, used when TVMaze has none.
+
+    DuckDuckGo, the usual fallback, answers 403 to a plain request; IMDb's
+    suggestion endpoint needs no key and returns exactly what the search wants:
+    the id, the title, the year and the kind. EZTV carries television, so a
+    series sorts before a film of the same name. A suggestion with no kind is a
+    person or a character, and is skipped.
+    """
+    try:
+        found = get_json(_IMDB_SUGGEST % quote(q, safe=""))
+    except Exception:
+        return []
+    if not isinstance(found, dict):
+        return []
+    matches = []
+    seen = set()
+    for entry in found.get("d") or []:
+        if not isinstance(entry, dict):
+            continue
+        imdb = str(entry.get("id") or "")
+        kind = str(entry.get("q") or "")
+        if imdb[:2] != "tt" or not imdb[2:].isdigit() or not kind:
+            continue
+        digits = imdb[2:]
+        if digits in seen:
+            continue
+        seen.add(digits)
+        show = {
+            "name": entry.get("l") or q,
+            "premiered": str(entry.get("y") or ""),
+            "genres": [kind],
+        }
+        matches.append({"show": show, "imdb": digits})
+    matches.sort(key=lambda m: 0 if "series" in m["show"]["genres"][0].lower() else 1)
+    return matches
+
+
 def _show_subtitle(show):
     """The line under a show in the picker: year, channel, genres, rating."""
     bits = []
@@ -675,8 +722,17 @@ def search(q):
     if pasted:
         return _episode_rows(pasted.group(1), "IMDb " + pasted.group(1))
 
-    matches = _search_matches(q)
+    lookup_error = None
+    try:
+        matches = _search_matches(q)
+    except ApiError as exc:
+        matches = []
+        lookup_error = exc
     if not matches:
+        matches = _imdb_suggestions(q)
+    if not matches:
+        if lookup_error is not None:
+            raise lookup_error
         raise ApiError(
             "No show found for '%s'. Try a different title, or paste its IMDb "
             "id (tt...)." % q,
@@ -684,8 +740,11 @@ def search(q):
         )
     if len(matches) == 1:
         match = matches[0]
+        # An IMDb fallback match is not a TVMaze entry; letting the show page
+        # look the poster up is better than passing it a show without one.
+        show = match["show"] if "externals" in match["show"] else None
         return _episode_rows(
-            match["imdb"], match["show"].get("name") or q, show=match["show"]
+            match["imdb"], match["show"].get("name") or q, show=show
         )
 
     results = PlayItemList()
@@ -694,8 +753,10 @@ def search(q):
         poster = (show.get("image") or {}).get("medium")
         show_name = show.get("name") or q
         # Kept for the show page, which the row opens: the poster is then
-        # already to hand and the page costs no lookup.
-        _cache(("show", match["imdb"]), show)
+        # already to hand and the page costs no lookup. An IMDb fallback show
+        # is not a TVMaze entry and must not shadow the real one for a day.
+        if "externals" in show:
+            _cache(("show", match["imdb"]), show)
         results.add(
             ShowMoreItem(
                 show_name,
