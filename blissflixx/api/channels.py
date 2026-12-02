@@ -1,5 +1,6 @@
 import importlib
 import importlib.metadata
+import inspect
 import pkgutil
 import re
 import shlex
@@ -64,6 +65,27 @@ def _builtin_channel_module(chid):
 def _plugin_entry_points():
     """The channels installed as distributions of their own."""
     return importlib.metadata.entry_points().select(group=CHANNEL_ENTRY_POINT_GROUP)
+
+
+def _accepts_config(fn):
+    """
+    Whether a channel function declares that it wants its settings.
+
+    A channel's own options live in the settings file and reach the platform,
+    but a feed or a search only sees them if it asks: `feed(idx, config)` or
+    `search(q, config)`. A function with no such parameter is called the old
+    way, so every existing channel and plugin keeps working unchanged.
+    """
+    if fn is None:
+        return False
+    try:
+        parameters = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(
+        parameter.name == "config" or parameter.kind == parameter.VAR_KEYWORD
+        for parameter in parameters
+    )
 
 
 #: A channel's own website, taken out of its description.
@@ -206,6 +228,12 @@ class Channel:
         except Exception:
             declared = None
         self.declared_config = declared if isinstance(declared, dict) else {}
+        #: Which entry points want their settings as an argument. Decided once,
+        #: from the signatures, so a channel is not inspected on every feed.
+        self._takes_config = {
+            name: _accepts_config(getattr(module, name, None))
+            for name in ("feed", "feed_by_name", "search", "showmore")
+        }
         #: Whether Add Subtitles makes sense for this channel's rows. A plugin
         #: that carries material no subtitle service can help with sets
         #: SUPPORTS_SUBTITLES = False.
@@ -412,17 +440,28 @@ class Channel:
 
         return items, report
 
+    def _call(self, name, *args, config=None):
+        """Call a channel entry point, with config only if it declares it."""
+        fn = getattr(self.module, name)
+        if getattr(self, "_takes_config", {}).get(name, False):
+            return fn(*args, config)
+        return fn(*args)
+
     def getFeed(self, idx, config=None):
-        return self._filtered(self.module.feed(idx), config)
+        return self._filtered(self._call("feed", idx, config=config), config)
 
     def getFeedByName(self, idx, name, config=None):
-        return self._filtered(self.module.feed_by_name(idx, name), config)
+        return self._filtered(
+            self._call("feed_by_name", idx, name, config=config), config
+        )
 
     def search(self, q, config=None):
-        return self._filtered(self.module.search(q), config)
+        return self._filtered(self._call("search", q, config=config), config)
 
     def showmore(self, link, config=None):
-        return self.getPlayItems(self.module.showmore(link), config)
+        return self.getPlayItems(
+            self._call("showmore", link, config=config), config
+        )
 
     def imageExists(self):
         return path.isfile(path.join(self.cpath, self.module.image()))

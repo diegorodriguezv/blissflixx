@@ -14,7 +14,7 @@ import pytest
 from blissflixx.api import channels as api_channels
 from blissflixx.api.channels import Channel, InstalledChannels
 from blissflixx.api.common import ApiError
-
+from blissflixx.playitem import PlayItemList
 
 FEEDS = [
     {"title": "Compilation"},
@@ -95,6 +95,58 @@ class TestTheSchema:
         ]
         expanded = channel.getConfigSchema(expand=True)
         assert "Brazil" in [c["value"] for c in expanded["default_feed"]["choices"]]
+
+
+class TestSettingsReachTheChannel:
+    """
+    A channel that declares an option can act on it.
+
+    `feed` and `search` used to be called with their one documented argument,
+    so an option was only ever read by the platform's own filters. A channel
+    whose feed says `feed(idx, config)` now gets the values; one written the old
+    way keeps being called the old way.
+    """
+
+    def _channel(self, module):
+        module.__file__ = __file__
+        module.name = lambda: "Test channel"
+        module.description = lambda: "Test"
+        module.image = lambda: "icon.png"
+        return Channel("bfch_test", module, False)
+
+    def test_a_feed_that_asks_for_settings_receives_them(self):
+        seen = {}
+
+        def feed(idx, config=None):
+            seen.update(config or {})
+            return PlayItemList()
+
+        channel = self._channel(types.SimpleNamespace(feed=feed))
+        assert channel.getFeed(0, {"language": "fr"}) == ([], None)
+        assert seen == {"language": "fr"}
+
+    def test_a_feed_written_the_old_way_is_still_called_that_way(self):
+        calls = []
+
+        def feed(idx):
+            calls.append(idx)
+            return PlayItemList()
+
+        channel = self._channel(types.SimpleNamespace(feed=feed))
+        assert channel.getFeed(3, {"language": "fr"}) == ([], None)
+        assert calls == [3]
+
+    def test_a_search_that_asks_for_settings_receives_them(self):
+        seen = {}
+
+        def search(query, config=None):
+            seen["query"] = query
+            seen["config"] = config
+            return PlayItemList()
+
+        channel = self._channel(types.SimpleNamespace(search=search))
+        assert channel.search("a film", {"language": "ja"}) == ([], None)
+        assert seen == {"query": "a film", "config": {"language": "ja"}}
 
 
 class TestTheValues:
