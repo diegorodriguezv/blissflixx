@@ -59,6 +59,8 @@ document describes what is in it.
 - YouTube starts in about 17 seconds on the reference Pi 3 after the yt-dlp
   update (91 seconds before).
 - Rotten Tomatoes playback works again through a bundled yt-dlp extractor.
+- Reboot and shutdown take effect at once. A CEC listener that did not answer
+  SIGTERM held every shutdown for 90 seconds; it now stops with the machine.
 - IPTV mirrors are ordered by quality and by what this box has seen working.
 
 ### Under the hood
@@ -66,7 +68,7 @@ document describes what is in it.
 - A flat Python package with console entry points, an editable install, and an
   installer that rebuilds it; the updater reinstalls after a pull.
 - Settings are written atomically and re-read when they change on disk.
-- The test suite is 1822 tests, run green on armhf, arm64 and x86.
+- The test suite is 1824 tests, run green on armhf, arm64 and x86.
 
 ## Requirements and breaking changes
 
@@ -178,7 +180,7 @@ These are limits, not bugs waiting for a fix:
 
 ## Verification
 
-At this release: 1822 tests passed on armhf, arm64 and x86 (one live-network
+At this release: 1824 tests passed on armhf, arm64 and x86 (one live-network
 test deselected); install, `--check`, `-uninstall`/restore, `-blank`,
 `-rejoin`, the five interface paths (play, playlists, subtitles, View Files,
 IMDb), a live torrent, and the memory budget were exercised on the reference
