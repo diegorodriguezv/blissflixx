@@ -151,6 +151,9 @@ class TestLanguage:
         assert values[:3] == ["", "en", "foreign"]
         assert "fr" in values and "ja" in values
 
+    def test_english_is_the_default(self):
+        assert yts.config()["language"]["default"] == "en"
+
     def test_only_the_chosen_language_survives(self):
         payload = {
             "data": {

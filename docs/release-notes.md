@@ -56,10 +56,10 @@ document describes what is in it.
   has the clone, install and restart steps.
 - Channel settings — default feed, blocked words, subtitles and language — are
   per installation, never in the repository.
-- **YTS has the website's language menu** in its channel settings: All,
-  English, Foreign, and the common named languages. The API has no language
-  filter, so the channel reads several pages and keeps that language's films;
-  a less common language gives a shorter list.
+- **YTS has the website's language menu** in its channel settings: English
+  (the default), Foreign, All, and the common named languages. The API has no
+  language filter, so the channel reads several pages and keeps that
+  language's films; a less common language gives a shorter list.
 - YouTube starts in about 17 seconds on the reference Pi 3 after the yt-dlp
   update (91 seconds before).
 - Rotten Tomatoes playback works again through a bundled yt-dlp extractor.

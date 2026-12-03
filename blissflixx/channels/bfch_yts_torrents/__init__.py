@@ -165,13 +165,14 @@ def config():
     YTS has this menu on its website but not in its API. The filter is applied
     here, over the pages read for a feed; a less common language therefore has
     a shorter list than the website's, which can page through the whole
-    catalogue.
+    catalogue. English is the default, as it is on the site's own menu; All
+    languages is still one of the choices.
     """
     return {
         "language": {
             "label": "Language",
             "type": "choice",
-            "default": "",
+            "default": "en",
             "choices": [
                 {"value": value, "label": label} for value, label in _LANGUAGES
             ],
