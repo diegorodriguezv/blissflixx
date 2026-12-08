@@ -14,6 +14,7 @@ libtorrent install: the import of libtorrent is inside load_libtorrent().
 import importlib.util
 import pathlib
 import sys
+import time
 
 import pytest
 
@@ -106,6 +107,78 @@ class TestWindow:
         assert bt.window_for(0, 0) == (0, 0)
 
 
+class FakePrefetchApp:
+    """The pieces _set_prefetch reads, without a torrent or a session."""
+
+    index = 0
+
+    def __init__(self, percent=50):
+        self.handle = FakePieceHandle()
+        self.window = bt.Window(self.handle, 0, 20, 8)
+        self.prefetching = False
+        self.last_write_at = time.time()
+        self.percent = percent
+
+    def first_piece(self, index):
+        return 0
+
+    def last_piece_of(self, index):
+        return 20
+
+    def served_file(self):
+        return {"percent": self.percent}
+
+    _set_prefetch = bt.App._set_prefetch
+    _prefetch_wanted = bt.App._prefetch_wanted
+
+
+class TestPrefetch:
+    """
+    A paused play keeps fetching instead of going quiet and losing its peers.
+
+    The reader drives the window; when it stops reading, the rest of the file
+    is wanted at low priority. The window stays urgent, so a resume is served
+    first and the far-ahead is switched off again.
+    """
+
+    def test_a_pause_wants_the_rest_of_the_file(self):
+        app = FakePrefetchApp()
+        app.window.ahead(2)  # window 2-9, low ahead 10-13
+        app._set_prefetch(True)
+        assert app.prefetching is True
+        assert app.handle.sequential is True
+        # From the piece after the window to the end of the file.
+        assert all(app.handle.priorities[piece] == 1 for piece in range(10, 21))
+        # The window itself is untouched.
+        assert app.handle.priorities[2] == 7
+
+    def test_reading_again_returns_to_the_window(self):
+        app = FakePrefetchApp()
+        app.window.ahead(2)
+        app._set_prefetch(True)
+        app._set_prefetch(False)
+        assert app.prefetching is False
+        assert app.handle.sequential is False
+        # The normal four-piece look-ahead stays; the rest is released.
+        assert app.handle.priorities[10] == 1
+        assert app.handle.priorities[13] == 1
+        assert app.handle.priorities[14] == 0
+        assert app.handle.priorities[20] == 0
+
+    def test_a_complete_file_is_not_prefetched(self):
+        app = FakePrefetchApp(percent=100)
+        app.window.ahead(2)
+        app._set_prefetch(True)
+        assert app.prefetching is False
+        assert app.handle.sequential is None
+        assert 14 not in app.handle.priorities
+
+    def test_the_pause_clock_needs_a_real_gap(self):
+        app = FakePrefetchApp()
+        assert app._prefetch_wanted(app.last_write_at + bt.PREFETCH_AFTER - 1) is False
+        assert app._prefetch_wanted(app.last_write_at + bt.PREFETCH_AFTER) is True
+
+
 class TestFileChoice:
     def test_the_index_asked_for_is_played(self):
         assert bt.pick_file(3, 2) == (2, False)
@@ -146,9 +219,13 @@ class FakePieceHandle:
     def __init__(self):
         self.priorities = {}
         self.deadlines = {}
+        self.sequential = None
 
     def have_piece(self, piece):
         return False
+
+    def set_sequential_download(self, value):
+        self.sequential = value
 
     def piece_priority(self, piece, priority):
         self.priorities[piece] = priority

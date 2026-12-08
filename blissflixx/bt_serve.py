@@ -60,6 +60,15 @@ LOW_AHEAD = 4
 #: a stall warning and slow enough to cost nothing.
 STATUS_EVERY = 2
 
+#: How long without a byte going to the reader before the play is treated as
+#: paused and the rest of the film is fetched in the background. Long enough
+#: that a seek, or a piece the swarm is slow to produce, is not mistaken for a
+#: pause; short enough that a real pause starts filling the card.
+PREFETCH_AFTER = 60
+
+#: How often the pause decision is revisited.
+PREFETCH_EVERY = 5
+
 #: Seconds to wait for metadata before giving up. Zero waits for ever: a poorly
 #: seeded torrent may take any time, and the person asked for that wait rather
 #: than a timeout. The bar keeps counting; only stopping ends it.
@@ -838,6 +847,14 @@ class App:
         self.started = time.time()
         self.metadata_after = None
         self.first_read_after = None
+        #: When the last bytes went to the reader. A pause stops these, and the
+        #: prefetch thread uses the gap to tell a pause from a slow piece.
+        self.last_write_at = time.time()
+        #: Whether the rest of the film is being fetched because nobody is
+        #: reading. See start_prefetch() and _set_prefetch().
+        self.prefetching = False
+        self._prefetch_stop = threading.Event()
+        self._prefetch_thread = None
 
     def size(self, index):
         return self.files.file_size(index)
@@ -974,8 +991,97 @@ class App:
             self.wait(index, piece)
             data = self.alerts.read_piece(self.handle, piece)
             write(data[in_piece:in_piece + chunk])
+            # The reader is still taking bytes. The prefetch thread uses this
+            # clock: no writes for a while means paused, not merely slow.
+            self.last_write_at = time.time()
             if self.stopping.is_set():
                 raise IOError("stopping")
+
+    def start_prefetch(self):
+        """
+        Watch for a pause, and fill the rest of the film while it lasts.
+
+        Called once the stage is serving. The window is reader-driven, so a
+        paused player asks for nothing and the torrent goes idle, sheds its
+        peers and has to find them again on resume -- which is what made a
+        film paused for days resume into a one-peer crawl. While nothing is
+        being written to the reader, the rest of the file is wanted at low
+        priority; the window stays urgent, so a resume is served first and the
+        prefetch simply stops being useful.
+        """
+        # Serving may have taken a while; the pause clock starts now, not at
+        # the play request, so the first read is not racing a prefetch.
+        self.last_write_at = time.time()
+        self._prefetch_thread = threading.Thread(
+            target=self._prefetch_loop, name="bf-prefetch", daemon=True
+        )
+        self._prefetch_thread.start()
+
+    def _prefetch_wanted(self, now=None):
+        """Whether the reader has been quiet long enough to be a pause."""
+        now = time.time() if now is None else now
+        return now - self.last_write_at >= PREFETCH_AFTER
+
+    def _prefetch_loop(self):
+        while not self._prefetch_stop.wait(PREFETCH_EVERY):
+            try:
+                self._set_prefetch(self._prefetch_wanted())
+            except Exception as exc:
+                # The prefetch is an optimisation. A failure here must not
+                # take down a stage that is otherwise serving the film.
+                print(TAG + "prefetch: %s" % exc, flush=True)
+
+    def _set_prefetch(self, on):
+        """Want the rest of the film while paused; return to the window on read."""
+        window = self.window
+        if window is None:
+            return
+        span = window.span()
+        if span is None:
+            return
+        first = self.first_piece(self.index)
+        last = self.last_piece_of(self.index)
+        if last < first:
+            return
+        _, high = span
+
+        if on:
+            if self.prefetching:
+                return
+            info = self.served_file()
+            if info and info["percent"] >= 100:
+                # Everything is here; there is nothing to fetch and no reason
+                # to keep asking. The next pause checks again.
+                return
+            start = max(high + 1, first)
+            with window.lock:
+                for piece in range(start, last + 1):
+                    if not self.handle.have_piece(piece):
+                        self.handle.piece_priority(piece, 1)
+                # Sequential, so what is fetched is the part after the reader,
+                # which is the part a resume will want first.
+                self.handle.set_sequential_download(True)
+            self.prefetching = True
+            print(
+                TAG
+                + "prefetch: no read for %ds, fetching the rest of the file"
+                % PREFETCH_AFTER,
+                flush=True,
+            )
+            return
+
+        if not self.prefetching:
+            return
+        # Leave the window and its normal look-ahead alone; switch off only
+        # what the pause added beyond them.
+        low_end = min(high + LOW_AHEAD, last)
+        with window.lock:
+            self.handle.set_sequential_download(False)
+            for piece in range(low_end + 1, last + 1):
+                if not self.handle.have_piece(piece):
+                    self.handle.piece_priority(piece, 0)
+        self.prefetching = False
+        print(TAG + "prefetch: reading again, back to the window", flush=True)
 
     def active_peers(self):
         """Peers actually sending something, which is what the panel calls active."""
@@ -1020,6 +1126,7 @@ class App:
             "clamped": self.clamped,
             "window": self.window.span() if self.window else None,
             "tail": bool(self.handle.have_piece(self.last_piece)),
+            "prefetch": bool(self.prefetching),
             "metadata_after": (
                 round(self.metadata_after, 1) if self.metadata_after else None
             ),
@@ -1032,6 +1139,9 @@ class App:
 
     def close(self):
         self.stopping.set()
+        self._prefetch_stop.set()
+        if self._prefetch_thread is not None and self._prefetch_thread.is_alive():
+            self._prefetch_thread.join(timeout=1)
 
 
 # --------------------------------------------------------------------------
@@ -1425,6 +1535,7 @@ def main(argv=None):
         flush=True,
     )
     print_status(app.status())
+    app.start_prefetch()
 
     next_status = time.time()
     next_resume = time.time() + RESUME_EVERY
