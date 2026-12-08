@@ -40,6 +40,10 @@ document describes what is in it.
 - **In-torrent subtitles** are named by language, attached once, and shown as
   separate tracks. A film inside a collection is searched by its own name
   (`1941 - Dumbo.avi` → Dumbo, 1941) instead of the collection's.
+- **A paused torrent keeps fetching.** After a minute without a read, the
+  rest of the film is downloaded in the background; resuming serves the
+  current window first. A film left paused for days no longer has to find the
+  swarm again.
 - **A broken subtitle file no longer kills the film.** A storage error on a
   subtitle (the Odyssey case: pieces marked present under a missing `Subs/`
   directory) is a warning for that request; only the film's own storage error
@@ -72,7 +76,7 @@ document describes what is in it.
 - A flat Python package with console entry points, an editable install, and an
   installer that rebuilds it; the updater reinstalls after a pull.
 - Settings are written atomically and re-read when they change on disk.
-- The test suite is 1837 tests, run green on armhf, arm64 and x86.
+- The test suite is 1842 tests, run green on armhf, arm64 and x86.
 
 ## Requirements and breaking changes
 
@@ -184,7 +188,7 @@ These are limits, not bugs waiting for a fix:
 
 ## Verification
 
-At this release: 1837 tests passed on armhf, arm64 and x86 (one live-network
+At this release: 1842 tests passed on armhf, arm64 and x86 (one live-network
 test deselected); install, `--check`, `-uninstall`/restore, `-blank`,
 `-rejoin`, the five interface paths (play, playlists, subtitles, View Files,
 IMDb), a live torrent, and the memory budget were exercised on the reference
