@@ -15,6 +15,7 @@ import importlib.util
 import pathlib
 import sys
 import time
+import types
 
 import pytest
 
@@ -130,6 +131,21 @@ class FakePrefetchApp:
 
     _set_prefetch = bt.App._set_prefetch
     _prefetch_wanted = bt.App._prefetch_wanted
+
+
+class TestServedFile:
+    def test_the_played_files_share_is_measured(self):
+        """The prefetch must not read ltproc's view; this stage has its own."""
+        app = types.SimpleNamespace(
+            index=1,
+            handle=types.SimpleNamespace(file_progress=lambda: [0, 500]),
+            size=lambda index: 1000,
+        )
+        assert bt.App.served_file(app) == {
+            "length": 1000,
+            "present": 500,
+            "percent": 50,
+        }
 
 
 class TestPrefetch:

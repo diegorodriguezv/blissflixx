@@ -868,6 +868,19 @@ class App:
     def name(self, index):
         return os.path.basename(self.files.file_path(index))
 
+    def served_file(self):
+        """The played file's share on disk, as the player's stage reports it."""
+        progress = self.handle.file_progress()
+        if self.index >= len(progress):
+            return None
+        length = self.size(self.index)
+        present = int(progress[self.index])
+        return {
+            "length": length,
+            "present": present,
+            "percent": int(present * 100 / length) if length else 0,
+        }
+
     def top_entry(self, index):
         """The buffer entry this file lives in: the film, or the pack's folder."""
         return top_entry(self.files.file_path(index))
