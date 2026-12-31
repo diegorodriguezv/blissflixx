@@ -40,6 +40,9 @@ document describes what is in it.
 - **In-torrent subtitles** are named by language, attached once, and shown as
   separate tracks. A film inside a collection is searched by its own name
   (`1941 - Dumbo.avi` → Dumbo, 1941) instead of the collection's.
+- **Pasting a YouTube URL works again.** The page moved its metadata past the
+  512KB the Play URL box read; the head is now read up to `</head>`, and
+  missing details are omitted instead of failing the paste.
 - **A paused torrent keeps fetching.** After a minute without a read, the
   rest of the film is downloaded in the background; resuming serves the
   current window first. A film left paused for days no longer has to find the
@@ -76,7 +79,7 @@ document describes what is in it.
 - A flat Python package with console entry points, an editable install, and an
   installer that rebuilds it; the updater reinstalls after a pull.
 - Settings are written atomically and re-read when they change on disk.
-- The test suite is 1842 tests, run green on armhf, arm64 and x86.
+- The test suite is 1846 tests, run green on armhf, arm64 and x86.
 
 ## Requirements and breaking changes
 
@@ -188,7 +191,7 @@ These are limits, not bugs waiting for a fix:
 
 ## Verification
 
-At this release: 1842 tests passed on armhf, arm64 and x86 (one live-network
+At this release: 1846 tests passed on armhf, arm64 and x86 (one live-network
 test deselected); install, `--check`, `-uninstall`/restore, `-blank`,
 `-rejoin`, the five interface paths (play, playlists, subtitles, View Files,
 IMDb), a live torrent, and the memory budget were exercised on the reference
