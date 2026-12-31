@@ -13,10 +13,13 @@ class _Reply:
 
     def __init__(self, body):
         self.body = body.encode("utf-8") if isinstance(body, str) else body
+        self.pos = 0
         self.raw = self
 
     def read(self, size, decode_content=False):
-        return self.body[:size]
+        chunk = self.body[self.pos : self.pos + size]
+        self.pos += len(chunk)
+        return chunk
 
     def __enter__(self):
         return self
@@ -28,9 +31,9 @@ class _Reply:
 class TestReadingAPage:
     @pytest.fixture
     def reply(self, monkeypatch):
-        def _reply(body):
-            monkeypatch.setattr(requests, "get", lambda url, **kw: _Reply(body))
-            return UrlInfo("http://example.com/")
+        def _reply(body, url="http://example.com/"):
+            monkeypatch.setattr(requests, "get", lambda _url, **kw: _Reply(body))
+            return UrlInfo(url)
 
         return _reply
 
@@ -48,6 +51,48 @@ class TestReadingAPage:
 
     def test_neither_does_an_empty_reply(self, reply):
         assert reply("").get_html_title() is None
+
+    def test_youtube_metadata_past_the_ordinary_cap_is_read(self, reply):
+        """
+        YouTube's head grew: the meta tags sit around 840KB into the page,
+        behind a large block of initial data. A 512KB read saw none of them,
+        and the Play URL box failed on the missing duration.
+        """
+        filler = "<!-- " + ("x" * 600000) + " -->"
+        body = (
+            "<html><head>"
+            + filler
+            + "<title>A Video</title>"
+            + '<meta property="og:description" content="The description">'
+            + '<meta property="og:image" content="https://img/x.jpg">'
+            + '<meta itemprop="duration" content="PT4M13S">'
+            + '<meta itemprop="datePublished" content="2020-01-02T00:00:00">'
+            + '<span itemprop="author"><link itemprop="name" content="A Channel"></span>'
+            + "</head><body>"
+            + ("y" * 2000000)
+            + "</body></html>"
+        )
+        info = reply(body, "https://www.youtube.com/watch?v=x")
+        assert info.get_html_title() == "A Video"
+        assert info.get_youtube_video_length() == "4:13"
+        assert info.get_youtube_video_channel() == "A Channel"
+        assert info.get_youtube_video_publish_date() == "2020-01-02"
+        assert info.get_youtube_video_thumbnail() == "https://img/x.jpg"
+        assert info.get_youtube_video_description() == "The description"
+        # It stops at </head>; the two megabytes of body are not read.
+        assert len(info.page) < 1000000
+
+    def test_a_youtube_page_with_no_metadata_returns_nothing(self, reply):
+        """A consent page or a removed video is not a traceback."""
+        info = reply(
+            "<html><head><title>A Video</title></head><body></body></html>",
+            "https://www.youtube.com/watch?v=x",
+        )
+        assert info.get_youtube_video_length() is None
+        assert info.get_youtube_video_channel() is None
+        assert info.get_youtube_video_publish_date() is None
+        assert info.get_youtube_video_thumbnail() is None
+        assert info.get_youtube_video_description() is None
 
 
 class TestPlayUrl:
@@ -78,6 +123,69 @@ class TestPlayUrl:
             playlink.item(PLAYLIST)
         assert "Could not fetch" in str(exc.value)
         assert exc.value.status == ApiError._SERVICE_UNAVAILABLE
+
+    def test_a_youtube_page_without_metadata_still_makes_an_item(self, monkeypatch):
+        """
+        The reported failure: the duration node was missing and the attribute
+        error came back as a 500. Missing details must simply be omitted.
+        """
+
+        class _Info:
+            def __init__(self, url):
+                pass
+
+            def get_html_title(self):
+                return "A Video"
+
+            def get_youtube_video_length(self):
+                return None
+
+            def get_youtube_video_channel(self):
+                return None
+
+            def get_youtube_video_publish_date(self):
+                return None
+
+            def get_youtube_video_thumbnail(self):
+                return None
+
+            def get_youtube_video_description(self):
+                return None
+
+        monkeypatch.setattr(playlink, "UrlInfo", _Info)
+        items = playlink.item("https://www.youtube.com/watch?v=x")
+        assert items[0]["title"] == "A Video"
+        assert "subtitle" not in items[0]
+        assert items[0]["img"] == "/img/icons/file-o.svg"
+
+    def test_only_the_youtube_parts_that_exist_are_joined(self, monkeypatch):
+        class _Info:
+            def __init__(self, url):
+                pass
+
+            def get_html_title(self):
+                return "A Video"
+
+            def get_youtube_video_length(self):
+                return "4:13"
+
+            def get_youtube_video_channel(self):
+                return None
+
+            def get_youtube_video_publish_date(self):
+                return "2020-01-02"
+
+            def get_youtube_video_thumbnail(self):
+                return "https://img/x.jpg"
+
+            def get_youtube_video_description(self):
+                return "Description"
+
+        monkeypatch.setattr(playlink, "UrlInfo", _Info)
+        item = playlink.item("https://www.youtube.com/watch?v=x")[0]
+        assert item["subtitle"] == "4:13 - 2020-01-02"
+        assert item["img"] == "https://img/x.jpg"
+        assert item["synopsis"] == "Description"
 
     def test_a_page_keeps_its_title(self, monkeypatch):
         class _Info:

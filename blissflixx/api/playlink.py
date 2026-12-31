@@ -46,14 +46,16 @@ def item(link=None):
     img = "/img/icons/file-o.svg"
     synopsis = None
     if "youtube.com/" in lowercase_link or "youtu.be/" in lowercase_link:
-        subtitle = (
-            info.get_youtube_video_length()
-            + " - "
-            + info.get_youtube_video_channel()
-            + " - "
-            + info.get_youtube_video_publish_date()
-        )
-        img = info.get_youtube_video_thumbnail()
+        # Any of these can be absent: a consent page, a video YouTube no longer
+        # serves, or a page whose metadata moved past what was read. They are
+        # displayed details, not reasons to fail the paste.
+        parts = [
+            info.get_youtube_video_length(),
+            info.get_youtube_video_channel(),
+            info.get_youtube_video_publish_date(),
+        ]
+        subtitle = " - ".join(part for part in parts if part) or None
+        img = info.get_youtube_video_thumbnail() or img
         synopsis = info.get_youtube_video_description()
     if is_torrent(link):
         link = set_torridx(link)
