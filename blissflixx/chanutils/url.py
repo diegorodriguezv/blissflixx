@@ -26,6 +26,9 @@ class UrlInfo:
 
     def __init__(self, url):
         self.url = url
+        #: YouTube's oEmbed answer, fetched once if the page itself has no
+        #: usable metadata. None means "not asked yet".
+        self._oembed_data = None
         # A streamed read with a timeout, for the same two reasons: the reply
         # may be a film, and a host that never answers must not hold the page.
         with requests.get(url, timeout=_TIMEOUT, stream=True) as r:
@@ -87,11 +90,56 @@ class UrlInfo:
         # decoded = html.unescape(text)
         return node.text
 
+    def _oembed(self):
+        """YouTube's own title/author/thumbnail answer, when the page has none."""
+        if self._oembed_data is not None:
+            return self._oembed_data
+        self._oembed_data = {}
+        try:
+            r = requests.get(
+                "https://www.youtube.com/oembed",
+                params={"url": self.url, "format": "json"},
+                timeout=_TIMEOUT,
+            )
+            if r.ok:
+                data = r.json()
+                if isinstance(data, dict):
+                    self._oembed_data = data
+        except (requests.RequestException, ValueError, AttributeError):
+            pass
+        return self._oembed_data
+
+    def get_youtube_video_title(self):
+        """
+        The video's own title, without YouTube's " - YouTube" page suffix.
+
+        A page YouTube serves without video metadata (an unavailable or
+        restricted video, for instance) has an empty title. oEmbed still knows
+        the name, so that is asked before falling back to the URL.
+        """
+        for xpath in (
+            ".//meta[@property='og:title']",
+            ".//meta[@name='title']",
+        ):
+            value = self._content(self.tree.find(xpath))
+            if value and value.strip():
+                return value.strip()
+        title = self.get_html_title()
+        if title:
+            for suffix in (" - YouTube", "- YouTube"):
+                if title.endswith(suffix):
+                    title = title[: -len(suffix)].strip()
+                    break
+            if title:
+                return title
+        return self._oembed().get("title") or None
+
     def get_youtube_video_description(self):
         return self._content(self.tree.find(".//meta[@property='og:description']"))
 
     def get_youtube_video_thumbnail(self):
-        return self._content(self.tree.find(".//meta[@property='og:image']"))
+        value = self._content(self.tree.find(".//meta[@property='og:image']"))
+        return value or self._oembed().get("thumbnail_url") or None
 
     def get_youtube_video_publish_date(self):
         value = self._content(self.tree.find(".//meta[@itemprop='datePublished']"))
@@ -115,6 +163,7 @@ class UrlInfo:
             return None
 
     def get_youtube_video_channel(self):
-        return self._content(
+        value = self._content(
             self.tree.find(".//span[@itemprop='author']/link[@itemprop='name']")
         )
+        return value or self._oembed().get("author_name") or None
