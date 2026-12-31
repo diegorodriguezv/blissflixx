@@ -79,7 +79,14 @@ def item(link=None):
             info.get_youtube_video_publish_date(),
         ]
         subtitle = " - ".join(part for part in parts if part) or None
-        img = info.get_youtube_video_thumbnail() or img
+        img = info.get_youtube_video_thumbnail()
+        if not img:
+            # Every public video has this still, even when the page and oEmbed
+            # both came back without one; the id is in the URL we were given.
+            video_id = _youtube_id(link)
+            if video_id:
+                img = "https://i.ytimg.com/vi/%s/hqdefault.jpg" % video_id
+        img = img or "/img/icons/file-o.svg"
         synopsis = info.get_youtube_video_description()
     if is_torrent(link):
         link = set_torridx(link)

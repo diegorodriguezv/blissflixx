@@ -211,7 +211,8 @@ class TestPlayUrl:
         items = playlink.item("https://www.youtube.com/watch?v=x")
         assert items[0]["title"] == "A Video"
         assert "subtitle" not in items[0]
-        assert items[0]["img"] == "/img/icons/file-o.svg"
+        # Even with no metadata, the video id still names a thumbnail.
+        assert items[0]["img"] == "https://i.ytimg.com/vi/x/hqdefault.jpg"
 
     def test_a_youtube_shell_page_gets_its_real_title(self, monkeypatch):
         url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
@@ -241,6 +242,33 @@ class TestPlayUrl:
         assert item["img"] == "https://img/zoo.jpg"
         # oEmbed has no duration or date; the channel is all there is.
         assert item["subtitle"] == "jawed"
+
+    def test_a_youtube_item_always_gets_a_thumbnail(self, monkeypatch):
+        class _Info:
+            def __init__(self, url):
+                pass
+
+            def get_youtube_video_title(self):
+                return "A Video"
+
+            def get_youtube_video_length(self):
+                return None
+
+            def get_youtube_video_channel(self):
+                return None
+
+            def get_youtube_video_publish_date(self):
+                return None
+
+            def get_youtube_video_thumbnail(self):
+                return None
+
+            def get_youtube_video_description(self):
+                return None
+
+        monkeypatch.setattr(playlink, "UrlInfo", _Info)
+        item = playlink.item("https://www.youtube.com/watch?v=abc123")[0]
+        assert item["img"] == "https://i.ytimg.com/vi/abc123/hqdefault.jpg"
 
     def test_only_the_youtube_parts_that_exist_are_joined(self, monkeypatch):
         class _Info:
